@@ -1,0 +1,64 @@
+{
+  "assets": [
+    {
+      "file": "PlayerA.fbx",
+      "bytes": 1149516,
+      "sha256": "42da3866818258eb791950b0aad30b553ea73000074ed77474f2e0bc579449e8",
+      "encoded": "PlayerA.fbx.b64"
+    },
+    {
+      "file": "PlayerB.fbx",
+      "bytes": 1119228,
+      "sha256": "839423f8ed08d7d3b657d5ea936a88c32a1c204dd634fcf2ebbd667a94684292",
+      "encoded": "PlayerB.fbx.b64"
+    },
+    {
+      "file": "PlayerC.fbx",
+      "bytes": 1185628,
+      "sha256": "a5aa77e70fec269823a9d350c847bc309eb583195409c98fded772696ffd12af",
+      "encoded": "PlayerC.fbx.b64"
+    },
+    {
+      "file": "PlayerD.fbx",
+      "bytes": 1237132,
+      "sha256": "8d1073d3f1c666524b13882ca9d3bacdc5ac0cb54c22517b83545455e0f7df63",
+      "encoded": "PlayerD.fbx.b64"
+    },
+    {
+      "file": "PlayerA_skin.png",
+      "bytes": 951102,
+      "sha256": "e0ece45e3b1b7ac438de4a9a935874832f471d33421e0a92040d58c861e7454a",
+      "encoded": "PlayerA_skin.png.b64"
+    },
+    {
+      "file": "PlayerB_skin.png",
+      "bytes": 827808,
+      "sha256": "b93b9337de746a94b53e9ad751c51c63deef00d15b2aa062ff4bd580a0157b62",
+      "encoded": "PlayerB_skin.png.b64"
+    },
+    {
+      "file": "PlayerC_skin.png",
+      "bytes": 979795,
+      "sha256": "f4f8dfbf7821aa7f3a7aceb8afe82f20f2a4ee11f7f4d34eae61851a51e63f52",
+      "encoded": "PlayerC_skin.png.b64"
+    },
+    {
+      "file": "PlayerD_skin.png",
+      "bytes": 993570,
+      "sha256": "c5ddbb56b2cc17196ca77443a1abf8b420f15e774f5e6395350e8811642c8606",
+      "encoded": "PlayerD_skin.png.b64"
+    },
+    {
+      "file": "kit_diffuse.png",
+      "bytes": 332163,
+      "sha256": "ce0c5e64e01b1580d6d8da513e33a64710f4accadb8c540b86ec7458a4869d0f",
+      "encoded": "kit_diffuse.png.b64"
+    },
+    {
+      "file": "shoes_diffuse.png",
+      "bytes": 570374,
+      "sha256": "c26cf1f5a20eae6cddef1ccc2f8546f611f061c33a3854d44f51a867413c80ad",
+      "encoded": "shoes_diffuse.png.b64"
+    }
+  ]
+}

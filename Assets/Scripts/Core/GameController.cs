@@ -1004,8 +1004,13 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             userTeamIdx = Mathf.Clamp(data.userTeam, 0, teams.Length - 1);
             oppTeamIdx = Mathf.Clamp(data.oppTeam, 0, teams.Length - 1);
             if (oppTeamIdx == userTeamIdx) oppTeamIdx = (userTeamIdx + 1) % teams.Length;
-            xiSel.Clear(); if (data.xiUser != null) xiSel.AddRange(data.xiUser);
-            oppXi = data.xiOpp; activeMode = data.activeMode;
+            // Repo-audit hardening: saved XI indices were trusted raw;
+            // XiStatusText indexes players[i] directly, so an out-of-range
+            // or duplicate index in a hand-edited save could crash.
+            xiSel.Clear(); SanitizeXi(data.xiUser, xiSel);
+            var oppList = new List<int>(); SanitizeXi(data.xiOpp, oppList);
+            oppXi = oppList.Count == 11 ? oppList.ToArray() : null;
+            activeMode = Mathf.Clamp(data.activeMode, 0, 8);
             weather = WeatherState.Of((WeatherKind)Mathf.Clamp(data.weatherKind, 0, 5));
             RefreshSlotTeams();
             match = TestMatch.FromSave(data);
@@ -3524,9 +3529,8 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             userTeamIdx = Mathf.Clamp(modeSave.userTeam, 0, teams.Length - 1);
             oppTeamIdx = Mathf.Clamp(modeSave.oppTeam, 0, teams.Length - 1);
             if (oppTeamIdx == userTeamIdx) oppTeamIdx = (userTeamIdx + 1) % teams.Length;
-            xiSel.Clear();
-            if (modeSave.xiUser != null) xiSel.AddRange(modeSave.xiUser);
-            activeMode = modeSave.activeMode;
+            xiSel.Clear(); SanitizeXi(modeSave.xiUser, xiSel);
+            activeMode = Mathf.Clamp(modeSave.activeMode, 0, 8);
             careerTeamIdx = userTeamIdx;
         }
         void SaveModeSave()
@@ -3561,6 +3565,16 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
                 leftHand = c.Style != null && c.Style.StartsWith("Left"),
                 heightCm = 182, build = 1, skin = 1, hairStyle = 1, hairColour = 0,
                 beard = false, shirtNumber = 99 };
+        }
+        // Keep only in-range, de-duplicated squad indices (max 11) from a
+        // saved XI. Squads hold 15 players; indices outside 0..14 or
+        // repeats are dropped instead of crashing XI rendering.
+        static void SanitizeXi(int[] saved, List<int> into)
+        {
+            if (saved == null) return;
+            foreach (int i in saved)
+                if (i >= 0 && i < 15 && !into.Contains(i) && into.Count < 11)
+                    into.Add(i);
         }
         void RefreshSlotTeams()
         {

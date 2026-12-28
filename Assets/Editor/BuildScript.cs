@@ -1507,7 +1507,74 @@ namespace TestCricket.Editor
                 Check("v320 AI follow-on: fresh bowlers enforce, tired decline",
                     ai.AiEnforceFollowOn(0.1f, 0.2f) && !ai.AiEnforceFollowOn(0.9f, 0.2f));
             }
-            // V320_MORE_TESTS
+            // ---- repo asset-delivery repair checks (2026-12-28) ----
+            {
+                // All four skinned variants + textures must load through
+                // Resources (this is what silently failed on a clean
+                // GitHub checkout when only .meta files were published).
+                int variantsLoaded = 0, texturesLoaded = 0, skinnedRenderers = 0;
+                foreach (string v in new[] { "PlayerA", "PlayerB", "PlayerC", "PlayerD" })
+                {
+                    var prefab = Resources.Load<GameObject>("Players/" + v);
+                    if (prefab != null)
+                    {
+                        variantsLoaded++;
+                        skinnedRenderers += prefab
+                            .GetComponentsInChildren<SkinnedMeshRenderer>(true).Length;
+                    }
+                    if (Resources.Load<Texture2D>("Players/" + v + "_skin") != null)
+                        texturesLoaded++;
+                }
+                if (Resources.Load<Texture2D>("Players/kit_diffuse") != null) texturesLoaded++;
+                if (Resources.Load<Texture2D>("Players/shoes_diffuse") != null) texturesLoaded++;
+                Check("repo-audit 4 player variants load via Resources", variantsLoaded == 4);
+                Check("repo-audit 6 player textures load via Resources", texturesLoaded == 6);
+                Check("repo-audit variants carry skinned renderers", skinnedRenderers >= 4);
+                Debug.Log("REPO_AUDIT variants=" + variantsLoaded +
+                          " textures=" + texturesLoaded +
+                          " skinnedRenderers=" + skinnedRenderers);
+                // Save hardening round 2: negative stats / bad indices /
+                // oversized lists / bad battingTeam must clamp, not crash.
+                var bad = new MatchSaveData
+                {
+                    format = 0, oversPerInnings = 20, battingFirst = 0,
+                    innings = new[]
+                    {
+                        new InningsSaveData
+                        {
+                            battingTeam = 7, score = 100, wickets = 3,
+                            extrasWide = -9, striker = 0, nonStriker = 1,
+                            batters = new[]
+                            {
+                                new BatterSave { runs = -50, balls = -3, howOut = 99,
+                                    bowlerIndex = 42, fielderIndex = -42 },
+                                null
+                            },
+                            bowlers = new[]
+                            {
+                                new BowlerSave { legalBalls = -6, wickets = 99,
+                                    runsConceded = -100 }
+                            },
+                            catches = new[] { -2, 3 },
+                            fallOfWickets = new string[50],
+                            thisOver = new string[100],
+                            overRunsHistory = new int[2000]
+                        }
+                    }
+                };
+                var healed = TestMatch.FromSave(bad);
+                var he = healed.Engine;
+                Check("repo-audit save stats clamped",
+                    healed.Innings[0].BattingTeam == 1 && he.ExtrasWide == 0
+                    && he.Batters[0].Runs == 0 && he.Batters[0].Balls == 0
+                    && (int)he.Batters[0].HowOut <= 6
+                    && he.Batters[0].BowlerIndex <= 10 && he.Batters[0].FielderIndex >= -1
+                    && he.Bowlers[0].LegalBalls == 0 && he.Bowlers[0].Wickets == 10
+                    && he.Bowlers[0].RunsConceded == 0 && he.Catches[0] == 0);
+                Check("repo-audit save lists bounded",
+                    he.FallOfWickets.Count <= 10 && he.ThisOver.Count <= 32
+                    && he.OverRunsHistory.Count <= 500);
+            }
             Debug.Log("SELFTEST_RESULT pass=" + pass + " fail=" + fail);
             if (fail > 0) EditorApplication.Exit(1);
         }

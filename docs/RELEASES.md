@@ -4,7 +4,8 @@
 - **v3.2.0** (versionCode 32) — Ownership cycle: bug hardening, soak depth, perf
 - APK: `TestCricket-v3.2.0.apk` in project root
 - GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
-- Self-tests: 311/311 PASS
+- Self-tests: 316/316 PASS (311 + 5 repo-audit checks)
+- Repo repair 2026-12-28: player FBX/PNG assets restored to GitHub as hash-verified base64 (`Assets/EncodedPlayerAssets/`), auto-restore on Unity open; see `docs/REPO_ASSET_AUDIT.md`. Version unchanged.
 
 ## Version history (newest first)
 | Version | What changed | APK |
@@ -25,4 +26,4 @@
 - Screenshots: `docs/screenshots/` named by version (v320-*, v310-*, v300-*, v220-*)
 - Audit/plans: `docs/PHASE_A_AUDIT.md`, `docs/V31_AUDIT_PLAN.md`, `docs/V31_MEASUREMENTS.md`, `docs/V32_PLAN.md`, `docs/ASSET_LICENCES.md`
 - Code: `Assets/Scripts/` (Core, Data, Gameplay, Presentation, UI)
-- GitHub repo contains code + docs; APK/screenshot binaries are not in the repo
+- GitHub repo contains code + docs + base64-encoded player assets (auto-restored, hash-verified); APK/screenshot binaries are not in the repo

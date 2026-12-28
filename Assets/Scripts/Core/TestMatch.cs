@@ -394,9 +394,9 @@ namespace TestCricket.Core
                 ResultText = d.resultText ?? "",
                 Winner = Mathf.Clamp(d.winner, -1, 1), IsTie = d.isTie,
                 Day = Mathf.Clamp(d.day, 1, 5), Session = Mathf.Clamp(d.session, 0, 2),
-                BallsToday = Mathf.Max(0, d.ballsToday),
-                TotalBalls = Mathf.Max(0, d.totalBalls),
-                BallAgeBalls = Mathf.Max(0, d.ballAgeBalls),
+                BallsToday = Mathf.Clamp(d.ballsToday, 0, 600),
+                TotalBalls = Mathf.Clamp(d.totalBalls, 0, 100000),
+                BallAgeBalls = Mathf.Clamp(d.ballAgeBalls, 0, 100000),
                 NewBallTakenThisInnings = d.newBallTaken,
                 OversLostToWeather = Mathf.Max(0, d.oversLostToWeather)
             };
@@ -486,8 +486,9 @@ namespace TestCricket.Core
             if (oversPerInnings == 0) e.MaxOvers = 0;
             e.Score = Math.Max(0, score); e.Wickets = Mathf.Clamp(wickets, 0, 10);
             e.LegalBalls = Math.Max(0, legalBalls); e.Extras = Math.Max(0, extras);
-            e.ExtrasWide = extrasWide; e.ExtrasNoBall = extrasNoBall;
-            e.ExtrasBye = extrasBye; e.ExtrasLegBye = extrasLegBye;
+            // Repo-audit hardening: extras components were unclamped.
+            e.ExtrasWide = Math.Max(0, extrasWide); e.ExtrasNoBall = Math.Max(0, extrasNoBall);
+            e.ExtrasBye = Math.Max(0, extrasBye); e.ExtrasLegBye = Math.Max(0, extrasLegBye);
             e.Striker = Mathf.Clamp(striker, 0, 10);
             e.NonStriker = Mathf.Clamp(nonStriker, 0, 10);
             if (e.NonStriker == e.Striker) e.NonStriker = (e.Striker + 1) % 11;
@@ -500,22 +501,36 @@ namespace TestCricket.Core
                 var b = batters != null && i < batters.Length && batters[i] != null
                     ? batters[i] : new BatterSave();
                 var card = e.Batters[i];
-                card.Runs = b.runs; card.Balls = b.balls; card.Fours = b.fours; card.Sixes = b.sixes;
-                card.Out = b.outFlag; card.Batted = b.batted; card.HowOut = (Dismissal)b.howOut;
-                card.BowlerIndex = b.bowlerIndex; card.FielderIndex = b.fielderIndex;
+                // Repo-audit hardening: per-player stats, dismissal enum and
+                // bowler/fielder indices were unclamped (negative stats or
+                // an out-of-range index could corrupt scorecards/awards).
+                card.Runs = Math.Max(0, b.runs); card.Balls = Math.Max(0, b.balls);
+                card.Fours = Math.Max(0, b.fours); card.Sixes = Math.Max(0, b.sixes);
+                card.Out = b.outFlag; card.Batted = b.batted;
+                card.HowOut = (Dismissal)Mathf.Clamp(b.howOut, 0, 6);
+                card.BowlerIndex = Mathf.Clamp(b.bowlerIndex, -1, 10);
+                card.FielderIndex = Mathf.Clamp(b.fielderIndex, -1, 10);
                 card.DismissalText = b.dismissalText ?? "";
                 var w = bowlers != null && i < bowlers.Length && bowlers[i] != null
                     ? bowlers[i] : new BowlerSave();
                 var wc = e.Bowlers[i];
-                wc.LegalBalls = w.legalBalls; wc.Maidens = w.maidens;
-                wc.RunsConceded = w.runsConceded; wc.Wickets = w.wickets; wc.OverRuns = w.overRuns;
-                if (catches != null && i < catches.Length) e.Catches[i] = catches[i];
+                wc.LegalBalls = Math.Max(0, w.legalBalls); wc.Maidens = Math.Max(0, w.maidens);
+                wc.RunsConceded = Math.Max(0, w.runsConceded);
+                wc.Wickets = Mathf.Clamp(w.wickets, 0, 10); wc.OverRuns = Math.Max(0, w.overRuns);
+                if (catches != null && i < catches.Length) e.Catches[i] = Math.Max(0, catches[i]);
             }
-            if (fallOfWickets != null) e.FallOfWickets.AddRange(fallOfWickets);
-            if (partnerships != null) e.Partnerships.AddRange(partnerships);
-            if (thisOver != null) e.ThisOver.AddRange(thisOver);
-            if (overRunsHistory != null) e.OverRunsHistory.AddRange(overRunsHistory);
-            return new InningsRecord { BattingTeam = battingTeam, Engine = e, Started = true };
+            // Bound list sizes and drop null entries so a hand-edited save
+            // cannot bloat memory or crash scorecard rendering.
+            if (fallOfWickets != null)
+                foreach (var s in fallOfWickets) if (s != null && e.FallOfWickets.Count < 10) e.FallOfWickets.Add(s);
+            if (partnerships != null)
+                foreach (var s in partnerships) if (s != null && e.Partnerships.Count < 10) e.Partnerships.Add(s);
+            if (thisOver != null)
+                foreach (var s in thisOver) if (s != null && e.ThisOver.Count < 32) e.ThisOver.Add(s);
+            if (overRunsHistory != null)
+                foreach (var n in overRunsHistory) if (e.OverRunsHistory.Count < 500) e.OverRunsHistory.Add(Math.Max(0, n));
+            // battingTeam indexes pts[2,11] in PlayerOfTheMatch — clamp it.
+            return new InningsRecord { BattingTeam = Mathf.Clamp(battingTeam, 0, 1), Engine = e, Started = true };
         }
     }
 

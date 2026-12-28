@@ -4,6 +4,13 @@
 > Old APKs/screenshots are deleted on each release. Full index: `docs/RELEASES.md`.
 > GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
 
+> **Repository asset repair (2026-12-28, still v3.2.0):** the binary
+> player FBX/PNG assets had never reached GitHub (connector carries
+> UTF-8 text only), so a clean checkout fell back to procedural
+> players. Exact bytes now live base64-encoded in
+> `Assets/EncodedPlayerAssets/` and auto-restore hash-verified on
+> first Unity open (or `python3 tools/restore_player_assets.py`).
+> Full audit: `docs/REPO_ASSET_AUDIT.md`. Self-tests: 316/316.
 # TEST CRICKET — v3.2.0 Ownership Cycle: hardening, soak depth, perf
 
 Audit first (`docs/V32_PLAN.md`), then fixes per system, each compiled +
