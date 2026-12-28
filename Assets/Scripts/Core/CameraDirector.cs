@@ -190,11 +190,36 @@ namespace TestCricket.Core
 
         /// v3.0.0 batting close-up: low telephoto from the off side,
         /// striker fills frame (between balls / new batter / milestone).
+        /// v3.1.0 minimum distance so the drift never clips the striker.
         public static CamPose BattingCloseUp(Vector3 strikerPos, float drift)
         {
-            return new CamPose(
-                strikerPos + new Vector3(4.6f + drift * 0.7f, 1.75f, -5.4f),
+            Vector3 off = new Vector3(4.9f + drift * 0.7f, 1.8f, -5.7f);
+            if (off.magnitude < 6.8f) off = off.normalized * 6.8f;
+            return new CamPose(strikerPos + off,
                 strikerPos + new Vector3(0f, 1.15f, 0f), 30f);
+        }
+        /// v3.1.0 event-aware replay angle (pure, tested): dismissal kind
+        /// (Dismissal enum order) -> Replay() kind. Bowled/LBW get the low
+        /// wicket cam, catches the square catch cam, run-out/stumped the
+        /// stump cam, everything else side-on.
+        public static int ReplayKindForDismissal(int dismissal)
+        {
+            switch (dismissal)
+            {
+                case 1: case 3: case 6: return 4; // Bowled, LBW, HitWicket
+                case 2: return 3;                 // Caught
+                case 4: case 5: return 1;         // RunOut, Stumped
+                default: return 0;
+            }
+        }
+        /// Eased blend with an arc lift so big transitions rise over the
+        /// pitch instead of swooping through it (pure, tested).
+        public static CamPose BlendArc(CamPose a, CamPose b, float t, float lift)
+        {
+            var p = Blend(a, b, t);
+            float e = Mathf.Clamp01(t);
+            p.Pos.y += Mathf.Sin(e * Mathf.PI) * lift;
+            return p;
         }
 
         /// v3.0.0 ball-follow chase: behind/above the ball's velocity,
@@ -221,7 +246,7 @@ namespace TestCricket.Core
             float e = t * t * t * (t * (t * 6f - 15f) + 10f); // smootherstep
             var wide = new CamPose(new Vector3(38f, 30f, -58f),
                 new Vector3(0f, 1f, 4f), 44f);
-            return Blend(wide, BroadcastIdle(zoom01), e);
+            return BlendArc(wide, BroadcastIdle(zoom01), e, 3.5f);
         }
 
         /// Eased blend between two camera poses (smooth transitions

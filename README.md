@@ -1,3 +1,43 @@
+# TEST CRICKET — v3.1.0 Realism/Gameplay Upgrade
+
+Audit first (`docs/V31_AUDIT_PLAN.md`, weakest components ranked from the
+v300 screenshots), then P1–P6, each compiled + self-tested + committed.
+Test Cricket only, mechanics/balance preserved, $0, no new assets.
+
+- **P1 Players**: equipment now aligned in bone space (rest-pose offsets
+  applied to actual bone transforms) — helmet/grille, gloves, cap, kit
+  print/crest track the skeleton instead of floating off it; finger-bone
+  curl (grip for batter/keeper, relaxed for fielders) so hands wrap the
+  handle; gloves enlarged to cover curled fingers; pads shin-aligned and
+  length-scaled; bat handle passes through both wrists; build width and
+  wider skin-tone range across the 8×15 squads. Close-ups inspected ×4.
+- **P2 Animation**: shot-specific contact timing (defence late/soft,
+  pull/hook early), anticipation hip-dip + coil into contact/release,
+  faster wrist/ankle/bat tracking (no floaty bat), head-tracking yields
+  during torso wind-up, foot grounding at walk/creep speeds.
+- **P3 Stadium**: removed the white 30-yard circle (limited-overs
+  marking — does not belong in Test cricket; faint mowing ring instead),
+  deeper/desaturated grass with stronger dry patches, toned pitch,
+  muted crowd colours.
+- **P4 Gameplay**: surface-aware bounce (pitch vs softer/grippier
+  outfield), seam deviation scaled by ball age (new ball seams more),
+  bounded deterministic uneven bounce from pitch wear, contact-geometry
+  quality (line/height suitability per shot) wired into batting.
+  Mean outcomes preserved; variance only where cricket has variance.
+- **P5 Broadcast**: event-aware replay angles (bowled/LBW → wicket cam,
+  caught → catch cam, run-out/stumped → stump cam), arc-lift intro
+  blend, batting close-up minimum distance, scorebug spacing.
+- **P6 Measurements** (`docs/V31_MEASUREMENTS.md`, headless only):
+  per-tier census (2,817–2,822 active renderers upper bound, 612k mesh
+  tris, 90 skinned renderers/256k tris, instanced counts per tier),
+  touch-path review (no per-frame allocations), full 5-day Test soak
+  in self-tests (2,280 balls, bounded state). No device FPS claimed.
+- **Verified**: self-test **276/276 PASS** (262 + 14 new); screenshots
+  `docs/screenshots/v310-*.png` inspected; APK 3.1.0/code31.
+- **Honest limits**: still procedural animation on MakeHuman CC0 bodies —
+  not mocap/photoreal; gloves/helmet are improved but boxy in extreme
+  close-up; not phone-tested, no device FPS/memory numbers exist.
+
 # TEST CRICKET — v3.0.0 Realistic Players Upgrade
 
 - **Real skinned players**: primitive ellipsoid players replaced in game by real

@@ -369,25 +369,25 @@ namespace TestCricket.UI
             // score bug bottom-left
             var bug = Panel(HudPanel.transform, "ScoreBug", Ink);
             var brt = bug.GetComponent<RectTransform>(); brt.anchorMin = brt.anchorMax = new Vector2(0f, 0f);
-            brt.anchoredPosition = new Vector2(330, 92); brt.sizeDelta = new Vector2(620, 150);
+            brt.anchoredPosition = new Vector2(356, 92); brt.sizeDelta = new Vector2(684, 154);
             var stripe = Panel(bug.transform, "Stripe", Accent);
             var srt = stripe.GetComponent<RectTransform>(); srt.anchorMin = srt.anchorMax = new Vector2(0f, 0.5f);
             srt.anchoredPosition = new Vector2(6, 0); srt.sizeDelta = new Vector2(12, 150);
             scoreBugStripe = stripe; stripe.raycastTarget = false;
             var rule = Panel(bug.transform, "TopRule", Gold);
             var rrt3 = rule.GetComponent<RectTransform>(); rrt3.anchorMin = rrt3.anchorMax = new Vector2(0.5f, 1f);
-            rrt3.anchoredPosition = new Vector2(0, -3); rrt3.sizeDelta = new Vector2(620, 6);
+            rrt3.anchoredPosition = new Vector2(0, -3); rrt3.sizeDelta = new Vector2(684, 6);
             scoreBugRule = rule; rule.raycastTarget = false;
             var live = Label(bug.transform, "● LIVE", 24, new Color(1f, 0.35f, 0.30f),
-                new Vector2(1f, 0.5f), new Vector2(-58, -46), TextAnchor.MiddleRight);
+                new Vector2(1f, 0.5f), new Vector2(-58, -32), TextAnchor.MiddleRight);
             live.GetComponent<RectTransform>().sizeDelta = new Vector2(140, 36);
-            ScoreText = Label(bug.transform, "EMR 0/0", 52, Color.white, new Vector2(0.5f, 0.68f), new Vector2(16, 0), TextAnchor.MiddleLeft);
+            ScoreText = Label(bug.transform, "EMR 0/0", 54, Color.white, new Vector2(0.5f, 0.68f), new Vector2(16, 0), TextAnchor.MiddleLeft);
             ScoreText.GetComponent<RectTransform>().sizeDelta = new Vector2(560, 84);
-            DetailText = Label(bug.transform, "", 29, new Color(1, 1, 1, 0.85f), new Vector2(0.5f, 0.33f), new Vector2(16, 0), TextAnchor.MiddleLeft, FontStyle.Normal);
+            DetailText = Label(bug.transform, "", 31, new Color(1, 1, 1, 0.85f), new Vector2(0.5f, 0.33f), new Vector2(16, 0), TextAnchor.MiddleLeft, FontStyle.Normal);
             DetailText.GetComponent<RectTransform>().sizeDelta = new Vector2(560, 48);
-            OverText = Label(HudPanel.transform, "", 40, Gold, new Vector2(0f, 0f), new Vector2(326, 195), TextAnchor.MiddleLeft);
+            OverText = Label(HudPanel.transform, "", 40, Gold, new Vector2(0f, 0f), new Vector2(330, 202), TextAnchor.MiddleLeft);
             OverText.GetComponent<RectTransform>().sizeDelta = new Vector2(620, 56);
-            ContextText = Label(HudPanel.transform, "", 32, Gold, new Vector2(0f, 0f), new Vector2(566, 245), TextAnchor.MiddleLeft);
+            ContextText = Label(HudPanel.transform, "", 32, Gold, new Vector2(0f, 0f), new Vector2(566, 254), TextAnchor.MiddleLeft);
             ContextText.GetComponent<RectTransform>().sizeDelta = new Vector2(1100, 48);
             SituationText = Label(HudPanel.transform, "", 29, new Color(0.75f, 0.95f, 0.85f), new Vector2(0f, 0f), new Vector2(641, 298), TextAnchor.MiddleLeft, FontStyle.Normal);
             SituationText.GetComponent<RectTransform>().sizeDelta = new Vector2(1250, 44);

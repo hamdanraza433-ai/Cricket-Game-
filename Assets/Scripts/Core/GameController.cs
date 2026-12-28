@@ -1050,6 +1050,7 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             float wSwing = weather != null ? weather.SwingMul : 1f;
             float wSpin = weather != null ? weather.SpinMul : 1f;
             float wOut = weather != null ? weather.OutfieldMul : 1f;
+            ball.SetBallState(CurrentBallAgeBalls / 480f, wear);
             ball.ConfigurePitch(
                 d.BounceMul * (1f - wear * 0.12f),
                 d.SpinMul * (1f + wear * 0.65f) * wSpin,
@@ -2760,6 +2761,7 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             float len = delivery.BouncePoint.z;
             q *= ShotSuitability(shotType, len, delivery.BouncePoint.x);
             q *= GameplayDepth.FootworkFactor(shotType, len, delivery.IsSpin);
+            q *= GameplayDepth.ContactGeometry(shotType, delivery.BouncePoint.x, ball.Pos.y);
             double roll = rng.NextDouble();
 
             if (q < 0.22f && shotType != 0 && roll < 0.55)
@@ -3179,7 +3181,7 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             bool outIsNonStriker, ExtraType extra, int fielderIndex = -1)
         {
             CamCelebrationShot();
-            camReplayKind = (camReplayKind + 1) % 5; camReplayT = 1.45f;
+            camReplayKind = CameraDirector.ReplayKindForDismissal((int)how); camReplayT = 1.45f;
             if (how != Dismissal.RunOut && how != Dismissal.Stumped && how != Dismissal.LBW)
                 ui.MessageText.text = "WICKET!";
             else if (how == Dismissal.LBW) ui.MessageText.text = "OUT! LBW";

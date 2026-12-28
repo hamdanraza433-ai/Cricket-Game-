@@ -36,6 +36,7 @@ namespace TestCricket.Presentation
         readonly Dictionary<Transform, Quaternion> restRot = new Dictionary<Transform, Quaternion>();
         readonly Dictionary<Transform, Vector3> restPos = new Dictionary<Transform, Vector3>();
         readonly Dictionary<Transform, Quaternion> restWorldRot = new Dictionary<Transform, Quaternion>();
+        readonly Dictionary<Transform, Vector3> restWorldPos = new Dictionary<Transform, Vector3>();
         readonly List<GameObject> equipment = new List<GameObject>();
         readonly List<Renderer> renderers = new List<Renderer>();
         GameObject modelRoot, batGo;
@@ -44,7 +45,12 @@ namespace TestCricket.Presentation
         bool visible = true;
 
         enum AlignKind { Head, PadL, PadR, GloveL, GloveR, Print, Crest }
-        struct Aligned { public GameObject Go; public Transform Bone; public Vector3 Offset; public AlignKind Kind; }
+        // v3.1.0: equipment is aligned in BONE space. Offset/RotOffset are
+        // captured at rest pose (desired world transform expressed relative
+        // to the bone), so helmet/gloves/print track the actual skinned
+        // bone instead of the procedural rig's root rotation — the v3.0
+        // cause of floating grilles and gloves off the hands.
+        struct Aligned { public GameObject Go; public Transform Bone; public Vector3 Offset; public Quaternion RotOffset; public AlignKind Kind; }
         readonly List<Aligned> aligned = new List<Aligned>();
 
         Transform Bone(string n) { Transform t; bones.TryGetValue(n, out t); return t; }
@@ -77,7 +83,11 @@ namespace TestCricket.Presentation
             modelRoot.transform.localPosition = Vector3.zero;
             modelRoot.transform.localRotation = Quaternion.identity;
             float norm = 1.82f / VariantHeights[variant];
-            modelRoot.transform.localScale = Vector3.one * norm;
+            // v3.1.0 build variation on the skinned mesh itself (height
+            // already applies via the PlayerRig root scale): slim/athletic/
+            // broad silhouettes differ across the 8x15 squads.
+            float width = data == null ? 1f : data.build <= 0 ? 0.93f : data.build >= 2 ? 1.08f : 1f;
+            modelRoot.transform.localScale = new Vector3(norm * width, norm, norm * (0.97f + (width - 1f) * 0.6f));
 
             foreach (var t in modelRoot.GetComponentsInChildren<Transform>(true))
             {
@@ -88,6 +98,7 @@ namespace TestCricket.Presentation
                 restRot[t] = t.localRotation;
                 restPos[t] = t.localPosition;
                 restWorldRot[t] = t.rotation;
+                restWorldPos[t] = t.position;
             }
             if (Bone("Hips") == null || Bone("Head") == null ||
                 Bone("LeftHand") == null || Bone("RightFoot") == null)
@@ -99,7 +110,7 @@ namespace TestCricket.Presentation
 
             // Materials: CC0 skin/kit/shoe textures, identity tints.
             int skinIdx = data != null ? Mathf.Abs(data.skin) % 10 : 1;
-            float skinTint = Mathf.Lerp(1.07f, 0.88f, skinIdx / 9f);
+            float skinTint = Mathf.Lerp(1.10f, 0.68f, skinIdx / 9f); // v3.1 wider tone range
             var skinTex = Resources.Load<Texture2D>("Players/" + VariantNames[variant] + "_skin");
             var kitTex = Resources.Load<Texture2D>("Players/kit_diffuse");
             var shoeTex = Resources.Load<Texture2D>("Players/shoes_diffuse");
@@ -158,6 +169,28 @@ namespace TestCricket.Presentation
             return go;
         }
 
+        /// Register equipment against a bone: desiredPos/ Rot are in
+        /// character space at rest pose; stored as bone-space offsets.
+        void AlignTo(GameObject go, Transform bone, Vector3 desiredLocalPos,
+            Quaternion desiredLocalRot, AlignKind kind)
+        {
+            if (bone == null) return;
+            Vector3 boneLocal = transform.InverseTransformPoint(restWorldPos[bone]);
+            Quaternion boneCharRot = Quaternion.Inverse(baseRootRot) * restWorldRot[bone];
+            aligned.Add(new Aligned
+            {
+                Go = go, Bone = bone, Kind = kind,
+                Offset = Quaternion.Inverse(boneCharRot) * (desiredLocalPos - boneLocal),
+                RotOffset = Quaternion.Inverse(boneCharRot) * desiredLocalRot
+            });
+        }
+        Vector3 BoneLocal(string n)
+        {
+            var b = Bone(n);
+            return b == null ? Vector3.zero
+                : transform.InverseTransformPoint(restWorldPos[b]);
+        }
+
         void BuildEquipment(PlayerData data, Color accent, string teamMark)
         {
             var white = MatLib.Get("TCGuardWhite", new Color(0.94f, 0.94f, 0.92f), 0.22f);
@@ -172,45 +205,67 @@ namespace TestCricket.Presentation
             {
                 // Helmet (accent shell, peak, steel grille) aligned to head.
                 var helm = Equip("Helmet");
-                var shell = MatLib.Sph("Shell", new Vector3(0, 0.035f, -0.012f), 0.125f, accentDark, helm.transform);
-                shell.transform.localScale = new Vector3(0.235f, 0.225f, 0.265f);
-                MatLib.Box("Peak", new Vector3(0, 0.028f, 0.135f), new Vector3(0.15f, 0.012f, 0.085f), accentDark, helm.transform);
-                MatLib.Box("HelmetStripe", new Vector3(0, 0.148f, -0.01f), new Vector3(0.035f, 0.012f, 0.20f), white, helm.transform);
+                // v3.1.0: shell sized to cover the skull (top of head is
+                // ~0.22 above the Head bone), grille in front of the face.
+                var shell = MatLib.Sph("Shell", new Vector3(0, 0.05f, -0.015f), 0.125f, accentDark, helm.transform);
+                shell.transform.localScale = new Vector3(0.28f, 0.30f, 0.33f);
+                MatLib.Box("Peak", new Vector3(0, 0.045f, 0.105f), new Vector3(0.155f, 0.012f, 0.09f), accentDark, helm.transform);
+                MatLib.Box("HelmetStripe", new Vector3(0, 0.188f, -0.015f), new Vector3(0.035f, 0.012f, 0.21f), white, helm.transform);
+                foreach (float sx in new[] { -1f, 1f })
+                    MatLib.Box("EarGuard", new Vector3(sx * 0.125f, -0.02f, -0.02f),
+                        new Vector3(0.016f, 0.075f, 0.10f), accentDark, helm.transform);
                 for (int i = -2; i <= 2; i++)
-                    MatLib.Cyl("GrilleV", new Vector3(i * 0.032f, -0.075f, 0.122f), 0.0035f, 0.15f, steel, helm.transform);
+                    MatLib.Cyl("GrilleV", new Vector3(i * 0.032f, -0.055f, 0.10f), 0.0035f, 0.16f, steel, helm.transform);
                 for (int i = 0; i < 3; i++)
                 {
-                    var bar = MatLib.Cyl("GrilleH", new Vector3(0, -0.035f - i * 0.045f, 0.122f), 0.0035f, 0.15f, steel, helm.transform);
+                    var bar = MatLib.Cyl("GrilleH", new Vector3(0, -0.005f - i * 0.048f, 0.10f), 0.0035f, 0.155f, steel, helm.transform);
                     bar.transform.localRotation = Quaternion.Euler(0, 0, 90f);
                 }
-                MatLib.Box("NeckGuard", new Vector3(0, -0.075f, -0.125f), new Vector3(0.13f, 0.09f, 0.018f), accentDark, helm.transform);
-                aligned.Add(new Aligned { Go = helm, Bone = Bone("Head"), Offset = new Vector3(0, 0.062f, 0.02f), Kind = AlignKind.Head });
+                MatLib.Box("NeckGuard", new Vector3(0, -0.05f, -0.145f), new Vector3(0.14f, 0.10f, 0.018f), accentDark, helm.transform);
+                MatLib.Box("ChinStrap", new Vector3(0, -0.115f, 0.06f), new Vector3(0.10f, 0.014f, 0.10f), dark, helm.transform);
+                AlignTo(helm, Bone("Head"), BoneLocal("Head") + new Vector3(0, 0.0f, 0.05f),
+                    Quaternion.identity, AlignKind.Head);
 
                 // Pads on shins, gloves on hands.
                 foreach (string side in new[] { "Left", "Right" })
                 {
                     var pad = Equip("Pad" + side);
-                    for (int i = 0; i < 5; i++)
-                        MatLib.Box("PadRoll", new Vector3(0, 0.17f - i * 0.085f, 0),
-                            new Vector3(0.15f, 0.078f, 0.05f), white, pad.transform);
-                    MatLib.Box("PadKnee", new Vector3(0, 0.235f, 0.005f), new Vector3(0.155f, 0.07f, 0.055f), white, pad.transform);
-                    MatLib.Box("PadTrim", new Vector3(0, 0.21f, 0.032f), new Vector3(0.152f, 0.028f, 0.012f), accentM, pad.transform);
-                    MatLib.Box("PadLogo", new Vector3(0, -0.05f, 0.032f), new Vector3(0.06f, 0.09f, 0.012f), accentM, pad.transform);
+                    for (int i = 0; i < 6; i++)
+                        MatLib.Box("PadRoll", new Vector3(0, 0.20f - i * 0.075f, 0),
+                            new Vector3(0.165f, 0.070f, 0.055f), white, pad.transform);
+                    foreach (float sx in new[] { -1f, 1f })
+                        MatLib.Box("PadWing", new Vector3(sx * 0.088f, -0.02f, -0.02f),
+                            new Vector3(0.03f, 0.42f, 0.09f), white, pad.transform);
+                    MatLib.Box("PadKnee", new Vector3(0, 0.265f, 0.005f), new Vector3(0.17f, 0.07f, 0.06f), white, pad.transform);
+                    MatLib.Box("PadTrim", new Vector3(0, 0.235f, 0.035f), new Vector3(0.168f, 0.028f, 0.012f), accentM, pad.transform);
+                    MatLib.Box("PadLogo", new Vector3(0, -0.08f, 0.035f), new Vector3(0.06f, 0.09f, 0.012f), accentM, pad.transform);
                     aligned.Add(new Aligned { Go = pad, Bone = Bone(side + "Leg"), Kind = side == "Left" ? AlignKind.PadL : AlignKind.PadR });
 
+                    // v3.1.0 glove covers the whole hand: back, four finger
+                    // stalls, thumb stall, cuff; aligned in hand-bone space
+                    // so curled fingers stay inside it.
                     var glove = Equip("Glove" + side);
-                    float gs = keeper ? 1.35f : 1f;
-                    MatLib.Box("GloveBack", new Vector3(0, -0.02f, 0.01f),
-                        new Vector3(0.10f * gs, 0.11f * gs, 0.05f), white, glove.transform);
+                    float gs = keeper ? 1.30f : 1f;
+                    MatLib.Box("GloveBack", new Vector3(0, -0.035f, 0.012f),
+                        new Vector3(0.105f * gs, 0.12f * gs, 0.072f), white, glove.transform);
                     for (int i = 0; i < 4; i++)
-                        MatLib.Box("GloveSeg", new Vector3((-0.036f + i * 0.024f) * gs, -0.095f * gs, 0.014f),
-                            new Vector3(0.021f * gs, 0.075f * gs, 0.038f), white, glove.transform);
-                    MatLib.Box("GloveTrim", new Vector3(0, 0.045f, 0.012f),
-                        new Vector3(0.102f * gs, 0.028f, 0.052f), accentM, glove.transform);
+                        MatLib.Box("GloveSeg", new Vector3((-0.042f + i * 0.028f) * gs, -0.125f * gs, 0.016f),
+                            new Vector3(0.026f * gs, 0.08f * gs, 0.058f), white, glove.transform);
+                    float thumbSide = side == "Left" ? -1f : 1f;
+                    var thumb = MatLib.Box("GloveThumb", new Vector3(thumbSide * 0.062f * gs, -0.075f, 0.02f),
+                        new Vector3(0.032f, 0.085f * gs, 0.045f), white, glove.transform);
+                    thumb.transform.localRotation = Quaternion.Euler(0, 0, thumbSide * -28f);
+                    MatLib.Box("GloveCuff", new Vector3(0, 0.045f, 0.01f),
+                        new Vector3(0.12f * gs, 0.045f, 0.065f), accentM, glove.transform);
                     if (keeper)
-                        MatLib.Box("GloveWeb", new Vector3(0, -0.10f, 0.03f),
-                            new Vector3(0.13f, 0.09f, 0.015f), accentDark, glove.transform);
-                    aligned.Add(new Aligned { Go = glove, Bone = Bone(side + "Hand"), Kind = side == "Left" ? AlignKind.GloveL : AlignKind.GloveR });
+                        MatLib.Box("GloveWeb", new Vector3(0, -0.13f, 0.035f),
+                            new Vector3(0.15f, 0.10f, 0.015f), accentDark, glove.transform);
+                    Vector3 fingerDir = (BoneLocal(side + "HandIndex1") - BoneLocal(side + "Hand")).normalized;
+                    if (fingerDir.sqrMagnitude < 0.1f) fingerDir = side == "Left" ? Vector3.left : Vector3.right;
+                    Quaternion gloveRot = Quaternion.LookRotation(-Vector3.up, -fingerDir); // palms up at rest
+                    AlignTo(glove, Bone(side + "Hand"),
+                        BoneLocal(side + "Hand") + fingerDir * 0.04f,
+                        gloveRot, side == "Left" ? AlignKind.GloveL : AlignKind.GloveR);
                 }
             }
             else
@@ -218,11 +273,12 @@ namespace TestCricket.Presentation
                 // Cap for fielders/bowler/umpires (accent, dark for umpire).
                 var cap = Equip("Cap");
                 var capMat = role == PlayerKitRole.Umpire ? dark : accentDark;
-                var dome = MatLib.Sph("CapDome", new Vector3(0, 0.02f, -0.008f), 0.118f, capMat, cap.transform);
-                dome.transform.localScale = new Vector3(0.225f, 0.165f, 0.235f);
-                MatLib.Box("CapPeak", new Vector3(0, 0.005f, 0.135f), new Vector3(0.14f, 0.01f, 0.09f), capMat, cap.transform);
-                MatLib.Box("CapMark", new Vector3(0, 0.045f, 0.105f), new Vector3(0.045f, 0.035f, 0.012f), white, cap.transform);
-                aligned.Add(new Aligned { Go = cap, Bone = Bone("Head"), Offset = new Vector3(0, 0.105f, 0.005f), Kind = AlignKind.Head });
+                var dome = MatLib.Sph("CapDome", new Vector3(0, 0.03f, -0.008f), 0.118f, capMat, cap.transform);
+                dome.transform.localScale = new Vector3(0.235f, 0.19f, 0.245f);
+                MatLib.Box("CapPeak", new Vector3(0, 0.008f, 0.145f), new Vector3(0.145f, 0.01f, 0.095f), capMat, cap.transform);
+                MatLib.Box("CapMark", new Vector3(0, 0.05f, 0.112f), new Vector3(0.045f, 0.035f, 0.012f), white, cap.transform);
+                AlignTo(cap, Bone("Head"), BoneLocal("Head") + new Vector3(0, 0.09f, 0.005f),
+                    Quaternion.identity, AlignKind.Head);
             }
 
             if (batter)
@@ -251,11 +307,13 @@ namespace TestCricket.Presentation
                     surname.Length > 7 ? 0.034f : 0.042f, col);
                 AddPrintText(print.transform, data.shirtNumber.ToString(),
                     new Vector3(0, -0.06f, 0), 0.13f, col);
-                aligned.Add(new Aligned { Go = print, Bone = Bone("Spine2"), Offset = new Vector3(0, 0.06f, -0.20f), Kind = AlignKind.Print });
+                AlignTo(print, Bone("Spine2"), BoneLocal("Spine2") + new Vector3(0, 0.14f, -0.155f),
+                    Quaternion.Euler(0, 180f, 0), AlignKind.Print);
                 // Crest mark front-left chest.
                 var crest = Equip("Crest");
                 MatLib.Box("CrestPanel", Vector3.zero, new Vector3(0.075f, 0.095f, 0.012f), accentM, crest.transform);
-                aligned.Add(new Aligned { Go = crest, Bone = Bone("Spine2"), Offset = new Vector3(-0.10f, 0.08f, 0.17f), Kind = AlignKind.Crest });
+                AlignTo(crest, Bone("Spine2"), BoneLocal("Spine2") + new Vector3(-0.10f, 0.16f, 0.15f),
+                    Quaternion.identity, AlignKind.Crest);
             }
             foreach (var e in equipment)
                 foreach (var r in e.GetComponentsInChildren<Renderer>(true))
@@ -375,38 +433,32 @@ namespace TestCricket.Presentation
             OrientEnd("LeftHand", s.WristRotL, rootDelta);
             OrientEnd("RightHand", s.WristRotR, rootDelta);
 
-            // Equipment follows bones, oriented to the character root
-            // (pads/gloves/helmet stay readable through twists).
+            CurlFingers();
+            // v3.1.0 equipment follows the actual bone world transform
+            // (bone-space offsets captured at rest); pads align to shin.
+            float rootScale = Mathf.Max(0.5f, transform.lossyScale.y);
             foreach (var a in aligned)
             {
                 if (a.Go == null || a.Bone == null) continue;
                 var tr = a.Go.transform;
                 switch (a.Kind)
                 {
-                    case AlignKind.Head:
-                        tr.position = a.Bone.position + s.RootRot * a.Offset;
-                        tr.rotation = s.RootRot * s.HeadRot;
-                        break;
                     case AlignKind.PadL: AlignPad(tr, s.KneeL, s.AnkleL, s.RootRot); break;
                     case AlignKind.PadR: AlignPad(tr, s.KneeR, s.AnkleR, s.RootRot); break;
-                    case AlignKind.GloveL:
-                        tr.position = s.WristL; tr.rotation = s.RootRot * s.WristRotL; break;
-                    case AlignKind.GloveR:
-                        tr.position = s.WristR; tr.rotation = s.RootRot * s.WristRotR; break;
-                    case AlignKind.Print:
-                        tr.position = a.Bone.position + s.RootRot * a.Offset;
-                        tr.rotation = s.RootRot * Quaternion.Euler(0, 180f, 0);
-                        break;
                     default:
-                        tr.position = a.Bone.position + s.RootRot * a.Offset;
-                        tr.rotation = s.RootRot;
+                        tr.position = a.Bone.position + a.Bone.rotation * (a.Offset * rootScale);
+                        tr.rotation = a.Bone.rotation * a.RotOffset;
                         break;
                 }
             }
             if (batGo != null && s.HasBat)
             {
-                batGo.transform.position = s.BatGrip;
+                // Handle passes through both wrists when two-handed.
+                Vector3 grip = s.BatGrip;
+                if (Vector3.Distance(s.WristL, s.WristR) < 0.38f)
+                    grip = (s.WristL + s.WristR) * 0.5f;
                 batGo.transform.rotation = s.BatRot;
+                batGo.transform.position = grip - s.BatRot * new Vector3(0f, -0.02f, 0f);
             }
         }
 
@@ -414,8 +466,29 @@ namespace TestCricket.Presentation
         {
             Vector3 shinUp = (knee - ankle).normalized;
             Vector3 fwd = rootRot * Vector3.forward;
-            tr.position = Vector3.Lerp(knee, ankle, 0.42f) + fwd * 0.075f;
-            tr.rotation = Quaternion.FromToRotation(rootRot * Vector3.up, shinUp) * rootRot;
+            fwd = (fwd - shinUp * Vector3.Dot(fwd, shinUp)).normalized;
+            if (fwd.sqrMagnitude < 0.1f) fwd = rootRot * Vector3.forward;
+            tr.position = Vector3.Lerp(knee, ankle, 0.45f) + fwd * 0.068f;
+            tr.rotation = Quaternion.LookRotation(fwd, shinUp);
+            float shinLen = Vector3.Distance(knee, ankle);
+            tr.localScale = new Vector3(1f, Mathf.Clamp(shinLen / 0.52f, 0.72f, 1f), 1f);
+        }
+        /// v3.1.0 finger curl: grip for batter/keeper (fingers wrap the
+        /// handle / close on the ball), relaxed curl for fielders, so
+        /// hands no longer read as open starfish in close-up.
+        void CurlFingers()
+        {
+            bool grip = role == PlayerKitRole.Batter || role == PlayerKitRole.Keeper;
+            float[] curl = grip ? new[] { 38f, 48f, 32f } : new[] { 16f, 22f, 14f };
+            foreach (string side in new[] { "Left", "Right" })
+                foreach (string finger in new[] { "Index", "Middle", "Ring", "Pinky", "Thumb" })
+                    for (int j = 1; j <= 3; j++)
+                    {
+                        var b = Bone(side + "Hand" + finger + j);
+                        if (b == null) continue;
+                        float a = finger == "Thumb" ? curl[j - 1] * 0.55f : curl[j - 1];
+                        b.localRotation = restRot[b] * Quaternion.Euler(a, 0f, 0f);
+                    }
         }
         void OrientEnd(string boneName, Quaternion snapshotLocalRot, Quaternion rootDelta)
         {

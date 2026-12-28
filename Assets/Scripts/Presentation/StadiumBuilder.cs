@@ -5,7 +5,7 @@ namespace TestCricket.Presentation
 {
     /// Procedural original Test stadium (v0.1.2 rebuild): checker-mown outfield with
     /// procedural grass texture, worn square, detailed pitch with creases/footmarks,
-    /// padded boundary rope, 30-yard circle, tiered bowl with crowd-textured tiers,
+    /// padded boundary rope, mowing ring, tiered bowl with crowd-textured tiers,
     /// aisles, roof canopy on columns, flags, floodlight pylons with lamp arrays,
     /// sightscreens, fictional ad boards, pavilion + media box, big screen,
     /// trees/cityscape backdrop and clouds. Textures are generated in code;
@@ -157,13 +157,13 @@ namespace TestCricket.Presentation
                 float patch = SmoothNoise(x / 130f, y / 130f, 17);         // large tonal patches
                 float worn = SmoothNoise(x / 80f, y / 80f, 19);
                 float dry = SmoothNoise(x / 46f, y / 46f, 23);
-                if (dry > 0.86f) c = Color.Lerp(c, new Color(0.42f, 0.46f, 0.24f), (dry - 0.86f) * 0.55f);
+                if (dry > 0.82f) c = Color.Lerp(c, new Color(0.40f, 0.44f, 0.22f), (dry - 0.82f) * 0.8f);
                 if (worn > 0.86f) c = Color.Lerp(c, new Color(0.44f, 0.47f, 0.26f), (worn - 0.86f) * 0.65f);
                 if (D.MowPattern == 3 && worn > 0.84f) c = Color.Lerp(c, new Color(0.52f, 0.52f, 0.30f), 0.12f);
-                float n = blade + fine + (patch - 0.5f) * 0.045f;
+                float n = blade + fine + (patch - 0.5f) * 0.075f;
                 var col = new Color(c.r + n * 0.45f, c.g + n, c.b + n * 0.35f);
                 float grey = (col.r + col.g + col.b) / 3f;
-                return Color.Lerp(col, new Color(grey, grey, grey), 0.10f); // rich, not neon/washed
+                return Color.Lerp(col, new Color(grey, grey, grey), 0.17f) * 0.96f; // v3.1 deeper, less neon
             });
         }
         static Texture2D BrickTex(Color brick, int seed)
@@ -248,7 +248,7 @@ namespace TestCricket.Presentation
                     c = Color.Lerp(c, new Color(0.42f, 0.52f, 0.27f), 0.28f);
                 // Dry dust lightening toward the middle (turners).
                 c = Color.Lerp(c, new Color(0.88f, 0.76f, 0.55f),
-                    dustAmt * 0.30f * (1f - endness * endness));
+                    dustAmt * 0.20f * (1f - endness * endness));
                 // Crack network: ridged noise lines, wider/darker when dry.
                 float ridge = Mathf.Abs(SmoothNoise(u * 34f, v * 120f, 47) - 0.5f);
                 float ridge2 = Mathf.Abs(SmoothNoise(u * 13f + 9f, v * 48f, 71) - 0.5f);
@@ -270,8 +270,8 @@ namespace TestCricket.Presentation
                     Mathf.Clamp01((rough - 0.34f) * 2.2f) * 0.75f);
                 // Crease-end wear: pale scuffed batting blocks.
                 float block = Mathf.Pow(endness, 12f) * (1f - edge);
-                c = Color.Lerp(c, new Color(0.80f, 0.70f, 0.50f), block * 0.35f);
-                return c;
+                c = Color.Lerp(c, new Color(0.76f, 0.65f, 0.45f), block * 0.30f);
+                return c * 0.94f; // v3.1 less washed-out under broadcast light
             }, repeat: false);
             tex.anisoLevel = 8;
             TexCache[key] = tex;
@@ -342,7 +342,9 @@ namespace TestCricket.Presentation
                 int shirt = block > 0.70f ? (int)(block * 40f) % shirts.Length
                                           : (int)(Noise(col, row, seed + 3) * shirts.Length) % shirts.Length;
                 float shoulder = yy >= 9 ? 1.06f : 0.94f;
-                return shirts[shirt] * shoulder * rowShade * (0.92f + Noise(x, y, seed + 4) * 0.30f);
+                var sc = shirts[shirt] * shoulder * rowShade * (0.92f + Noise(x, y, seed + 4) * 0.30f);
+                float sg = (sc.r + sc.g + sc.b) / 3f;
+                return Color.Lerp(sc, new Color(sg, sg, sg), 0.16f); // v3.1 muted crowd
             });
         }
         static Texture2D ConcreteTex(Color baseCol, int seed)
@@ -589,16 +591,17 @@ namespace TestCricket.Presentation
                     new Vector3(3.4f, 0.012f, Vector3.Distance(p0, p1) + 0.1f), wornM, root, ang);
                 MatLib.NoShadow(strip);
             }
-            // 30-yard circle (27.43 m radius, white dashes)
-            var lineM = MatLib.Get("LineWhite", new Color(0.95f, 0.95f, 0.92f));
+            // v3.1.0: no white 30-yard circle — that is a limited-overs
+            // marking and does not belong in Test cricket. A faint darker
+            // mowing ring at the same radius keeps ground scale readable.
+            var ringM = MatLib.Get("MowRing", Color.Lerp(D.GrassDark, D.GrassLight, 0.25f) * 0.92f);
             int seg = 72;
             for (int i = 0; i < seg; i++)
             {
-                if (i % 2 == 1) continue;
                 float a = i * Mathf.PI * 2f / seg;
-                Vector3 p = new Vector3(Mathf.Cos(a) * 27.43f, 0.04f, Mathf.Sin(a) * 27.43f);
+                Vector3 p = new Vector3(Mathf.Cos(a) * 27.43f, 0.033f, Mathf.Sin(a) * 27.43f);
                 float ang = Mathf.Atan2(Mathf.Cos(a), Mathf.Sin(a)) * Mathf.Rad2Deg;
-                var dash = MatLib.Box("Circle30", p, new Vector3(0.15f, 0.014f, 2.2f), lineM, root, ang + 90f);
+                var dash = MatLib.Box("MowRing", p, new Vector3(0.55f, 0.008f, 2.45f), ringM, root, ang + 90f);
                 MatLib.NoShadow(dash);
             }
             // Square with visible adjacent strips

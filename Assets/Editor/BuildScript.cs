@@ -88,9 +88,9 @@ namespace TestCricket.Editor
         {
             PlayerSettings.companyName = "TestCricket";
             PlayerSettings.productName = "Test Cricket";
-            PlayerSettings.bundleVersion = "3.0.0";
+            PlayerSettings.bundleVersion = "3.1.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.testcricket.game");
-            PlayerSettings.Android.bundleVersionCode = 30;
+            PlayerSettings.Android.bundleVersionCode = 31;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
@@ -1096,6 +1096,92 @@ namespace TestCricket.Editor
                     TestCricket.Presentation.GraphicsConfig.ForTier(0).PlayerDetailDistance <
                     TestCricket.Presentation.GraphicsConfig.ForTier(3).PlayerDetailDistance);
             }
+            // ---- v3.1.0 checks (extended per priority) ----
+            {
+                var PR = typeof(TestCricket.Presentation.PlayerRig);
+                Check("v310 defence contacts later than hook",
+                    TestCricket.Presentation.PlayerRig.ContactPhase(0) >
+                    TestCricket.Presentation.PlayerRig.ContactPhase(9));
+                Check("v310 contact phases bounded",
+                    TestCricket.Presentation.PlayerRig.ContactPhase(4) > 0.5f
+                    && TestCricket.Presentation.PlayerRig.ContactPhase(7) < 0.85f);
+                Check("v310 anticipation dip zero at ends, peaks mid-load",
+                    TestCricket.Presentation.PlayerRig.AnticipationDip(0f, 0.68f) < 0.01f
+                    && TestCricket.Presentation.PlayerRig.AnticipationDip(0.34f, 0.68f) > 0.7f
+                    && TestCricket.Presentation.PlayerRig.AnticipationDip(0.68f, 0.68f) < 0.7f);
+            }
+            {
+                Check("v310 new ball seams more than old",
+                    TestCricket.Gameplay.BallPhysics.SeamAgeScale(0f) >
+                    TestCricket.Gameplay.BallPhysics.SeamAgeScale(1f));
+                Check("v310 uneven bounce bounded + deterministic",
+                    Mathf.Abs(TestCricket.Gameplay.BallPhysics.UnevenBounce(1f, 0.3f, 6f) - 1f) <= 0.07f
+                    && TestCricket.Gameplay.BallPhysics.UnevenBounce(1f, 0.3f, 6f) ==
+                       TestCricket.Gameplay.BallPhysics.UnevenBounce(1f, 0.3f, 6f)
+                    && TestCricket.Gameplay.BallPhysics.UnevenBounce(0f, 0.3f, 6f) == 1f);
+                Check("v310 surface detection pitch vs outfield",
+                    TestCricket.Gameplay.BallPhysics.OnPitch(new Vector3(0.2f, 0f, 6f))
+                    && !TestCricket.Gameplay.BallPhysics.OnPitch(new Vector3(20f, 0f, 6f)));
+                var bp = new TestCricket.Gameplay.BallPhysics();
+                bp.SetBallState(0f, 0f);
+                bp.Launch(new Vector3(0f, 2.2f, -10f), new Vector3(0f, 1f, 30f), 0f, 0f, 0.5f);
+                float vxBefore = 0f; bool bounced = false;
+                for (int i = 0; i < 240 && !bounced; i++) { vxBefore = bp.Vel.x; bounced = bp.Step(1f / 240f); }
+                Check("v310 seam kicks ball sideways on bounce", bounced && bp.Vel.x > vxBefore + 0.3f);
+                Check("v310 contact geometry: cut wants width, drive wants straight",
+                    GameplayDepth.ContactGeometry(2, 0.8f, 0.7f) > GameplayDepth.ContactGeometry(2, 0f, 0.7f)
+                    && GameplayDepth.ContactGeometry(1, 0f, 0.5f) > GameplayDepth.ContactGeometry(1, 0.8f, 1.1f));
+                Check("v310 contact geometry bounded",
+                    GameplayDepth.ContactGeometry(4, 0f, 1.4f) >= 0.82f
+                    && GameplayDepth.ContactGeometry(9, 0f, 1.3f) <= 1.05f);
+            }
+            {
+                Check("v310 replay angle by dismissal",
+                    CameraDirector.ReplayKindForDismissal((int)Dismissal.Bowled) == 4
+                    && CameraDirector.ReplayKindForDismissal((int)Dismissal.Caught) == 3
+                    && CameraDirector.ReplayKindForDismissal((int)Dismissal.RunOut) == 1
+                    && CameraDirector.ReplayKindForDismissal((int)Dismissal.LBW) == 4);
+                var arcA = new CamPose(new Vector3(0, 5, -30), Vector3.zero, 30f);
+                var arcB = new CamPose(new Vector3(0, 5, 30), Vector3.zero, 30f);
+                Check("v310 arc blend lifts mid-transition, ends exact",
+                    CameraDirector.BlendArc(arcA, arcB, 0.5f, 4f).Pos.y > 8f
+                    && CameraDirector.BlendArc(arcA, arcB, 1f, 4f).Pos == arcB.Pos);
+                var cu = CameraDirector.BattingCloseUp(Vector3.zero, -2f);
+                Check("v310 close-up min distance", cu.Pos.magnitude >= 6.8f);
+            }
+            {
+                // v3.1.0 long-match soak: full 5-day Test simulated
+                // ball-by-ball; state must terminate and stay bounded.
+                var soak = new TestMatch(); soak.Start(MatchFormat.Full, 0, 0);
+                int balls = 0; uint rngState = 12345u;
+                while (!soak.MatchOver && balls < 30000)
+                {
+                    if (soak.Engine.InningsOver)
+                    {
+                        var nxt = soak.AfterInnings();
+                        if (nxt == NextAction.MatchOver) break;
+                        soak.StartNextInnings(false);
+                        continue;
+                    }
+                    rngState = rngState * 1664525u + 1013904223u;
+                    int r = (int)(rngState >> 24) % 100;
+                    BallOutcome o;
+                    if (balls % 57 == 56) o = new BallOutcome { Wicket = true, HowOut = Dismissal.Caught, Symbol = "W" };
+                    else if (r < 55) o = new BallOutcome { Runs = 0, Symbol = "0" };
+                    else if (r < 85) o = new BallOutcome { Runs = 1, Symbol = "1" };
+                    else if (r < 95) o = new BallOutcome { Runs = 4, BoundaryFour = true, Symbol = "4" };
+                    else o = new BallOutcome { Extra = ExtraType.Wide, Runs = 0, Symbol = "wd" };
+                    soak.Engine.ApplyBall(o);
+                    if (o.Extra != ExtraType.Wide) soak.RegisterLegalBall();
+                    balls++;
+                }
+                Check("v310 long-match soak terminates", soak.MatchOver && balls < 30000);
+                Check("v310 soak state bounded", soak.Innings.Count <= 4
+                    && soak.TotalBalls <= soak.TotalOversCap * 6 + 6
+                    && soak.Engine.OverRunsHistory.Count <= 500);
+                Debug.Log("V310_SOAK balls=" + balls + " innings=" + soak.Innings.Count
+                    + " result=" + soak.ResultText);
+            }
             Debug.Log("SELFTEST_RESULT pass=" + pass + " fail=" + fail);
             if (fail > 0) EditorApplication.Exit(1);
         }
@@ -2010,6 +2096,85 @@ namespace TestCricket.Editor
             Debug.Log("V300_SCREENSHOTS_DONE");
         }
 
+        public static void ScreenshotsV310()
+        {
+            GenerateScene();
+            var go = GameObject.Find("GameController");
+            var ctrl = go.GetComponent<GameController>();
+            typeof(GameController).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(ctrl, null);
+            var ui = go.GetComponent<TestCricket.UI.UIManager>();
+            if (ui != null)
+                typeof(TestCricket.UI.UIManager).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(ui, null);
+            Directory.CreateDirectory("../test-cricket/docs/screenshots");
+            var cam = Camera.main;
+            if (cam == null) { Debug.LogError("No camera"); EditorApplication.Exit(1); return; }
+            var canvas = RootCanvas();
+            Screen.SetResolution(1920, 1080, false);
+            cam.aspect = 1920f / 1080f;
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam; canvas.planeDistance = 1f;
+                var scaler = canvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (scaler != null)
+                {
+                    scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+                    scaler.scaleFactor = 480f / 1080f;
+                }
+            }
+            TestCricket.Presentation.GraphicsConfig.ApplyTier(2); // High for shots
+            void Shot(string name, Vector3 pos, Vector3 look, float fov, bool showUi)
+            {
+                if (canvas != null) canvas.gameObject.SetActive(showUi);
+                cam.fieldOfView = fov;
+                cam.transform.position = pos; cam.transform.LookAt(look);
+                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                { rig.SetDetailVisible(true); rig.SnapPose(); }
+                Canvas.ForceUpdateCanvases();
+                var rt = new RenderTexture(1920, 1080, 24);
+                cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); tex.Apply();
+                File.WriteAllBytes("../test-cricket/docs/screenshots/" + name, tex.EncodeToPNG());
+                cam.targetTexture = null; RenderTexture.active = null;
+                Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+                Debug.Log("SCREENSHOT " + name);
+            }
+            if (ui != null) ui.HideSplash();
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v310-warmup.png", new Vector3(42f, 20f, -46f), new Vector3(0, 2f, 0), 42f, false);
+            int skinned = 0; long skinnedTris = 0;
+            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                if (rig.SkinnedActive) { skinned++; skinnedTris += rig.SkinnedTris; }
+            Debug.Log("V310_SKINNED rigs=" + skinned + " tris=" + skinnedTris);
+            ctrl.DebugSetupPhase5Screenshot("batter");
+            Shot("v310-player-closeup.png", new Vector3(2.2f, 1.7f, 5.6f), new Vector3(0.4f, 1.05f, 8.9f), 36f, false);
+            Shot("v310-batting.png", new Vector3(4.6f, 2.0f, 2.6f), new Vector3(0.2f, 1.0f, 8.8f), 34f, false);
+            Shot("v310-helmet-gloves.png", new Vector3(1.15f, 1.55f, 6.4f), new Vector3(0.25f, 1.15f, 8.9f), 30f, false);
+            ctrl.DebugSetupPhase5Screenshot("bowler");
+            Shot("v310-bowling.png", new Vector3(3.8f, 2.1f, -14.8f), new Vector3(0.3f, 1.2f, -10.8f), 34f, false);
+            ctrl.DebugSetupPhase5Screenshot("keeper");
+            Shot("v310-keeper.png", new Vector3(3.4f, 1.8f, 15.8f), new Vector3(0f, 0.8f, 12.2f), 36f, false);
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v310-stadium-day.png", new Vector3(46f, 22f, -50f), new Vector3(0, 2f, 4f), 42f, false);
+            if (ui != null)
+            {
+                ui.ScoreText.text = "EMR  187/3   (64.2 ov)";
+                ui.DetailText.text = "Vale 82* (141)   Mercer 41 (88)   RR 2.91";
+                ui.OverText.text = "1  \u2022  4  \u2022  2  wd";
+                ui.ContextText.text = "EMR lead by 112  \u2022  Day 2, Session 2  \u2022  Inn 2";
+            }
+            Shot("v310-broadcast.png", new Vector3(0f, 12f, -31.5f), new Vector3(0f, 1f, 8f), 25.5f, true);
+            ctrl.DebugSetEveningForScreenshot(1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(1f);
+            Shot("v310-evening.png", new Vector3(42f, 16f, -48f), new Vector3(0f, 4f, 6f), 42f, false);
+            ctrl.DebugSetEveningForScreenshot(-1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(0f);
+            Debug.Log("V310_SCREENSHOTS_DONE");
+        }
+
         /// v2.1.0 headless perf profile: renderer/triangle census in a
         /// live broadcast setup + instancing + player detail counts.
         /// Run: -executeMethod TestCricket.Editor.BuildScript.ProfileV210
@@ -2068,6 +2233,58 @@ namespace TestCricket.Editor
                 if (r.gameObject.activeInHierarchy && r.enabled) activeMedium++;
             Debug.Log("PERF_PROFILE activeRenderersMediumBroadcast=" + activeMedium);
             Debug.Log("PERF_PROFILE_DONE");
+        }
+
+        /// v3.1.0 headless measurement census (NOT device FPS): per-tier
+        /// renderer/triangle/instanced counts, texture memory estimate,
+        /// material count, scene-build time. Run under Xvfb.
+        public static void ProfileV310()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            GenerateScene();
+            var go = GameObject.Find("GameController");
+            var ctrl = go.GetComponent<GameController>();
+            typeof(GameController).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(ctrl, null);
+            var ui = go.GetComponent<TestCricket.UI.UIManager>();
+            if (ui != null)
+                typeof(TestCricket.UI.UIManager).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(ui, null);
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            sw.Stop();
+            Debug.Log("V310_PROFILE sceneBuildMs=" + sw.ElapsedMilliseconds);
+            long texBytes = 0; int texCount = 0;
+            foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>())
+            { texBytes += (long)t.width * t.height * 4 * 4 / 3; texCount++; }
+            var mats = new System.Collections.Generic.HashSet<Material>();
+            foreach (var r in Object.FindObjectsOfType<Renderer>(true))
+                foreach (var m in r.sharedMaterials) if (m != null) mats.Add(m);
+            Debug.Log("V310_PROFILE textures=" + texCount + " texMB=" + (texBytes / 1048576)
+                + " materials=" + mats.Count);
+            foreach (int tier in new[] { 0, 1, 2, 3 })
+            {
+                TestCricket.Presentation.GraphicsConfig.ApplyTier(tier);
+                var cfg = TestCricket.Presentation.GraphicsConfig.Current;
+                int active = 0; long tris = 0; int skinned = 0; long skinTris = 0;
+                foreach (var r in Object.FindObjectsOfType<Renderer>(true))
+                {
+                    if (!r.gameObject.activeInHierarchy || !r.enabled) continue;
+                    active++;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null)
+                        for (int sub = 0; sub < mf.sharedMesh.subMeshCount; sub++)
+                            tris += (long)mf.sharedMesh.GetIndexCount(sub) / 3;
+                    var smr = r as SkinnedMeshRenderer;
+                    if (smr != null && smr.sharedMesh != null)
+                    { skinned++; skinTris += smr.sharedMesh.triangles.Length / 3; }
+                }
+                Debug.Log("V310_PROFILE tier=" + tier + " activeRenderers=" + active
+                    + " meshTris=" + tris + " skinnedRenderers=" + skinned
+                    + " skinnedTris=" + skinTris
+                    + " instCrowd=" + cfg.InstancedCrowd + " instGrass=" + cfg.InstancedGrass
+                    + " instFlags=" + cfg.InstancedFlags
+                    + " detailDist=" + cfg.PlayerDetailDistance);
+            }
+            Debug.Log("V310_PROFILE_DONE");
         }
 
         /// v0.3.0 Phase 2 screenshots: HUD with 8 shots + RUN controls,

@@ -1483,13 +1483,38 @@ namespace TestCricket.Presentation
         { t = Mathf.Clamp01(t); return t * t * (2.2f - 1.2f * t); }
         public static float EaseFollowThrough(float t)
         { t = Mathf.Clamp01(t); float u = 1f - t; return 1f - u * u * u; }
+        /// v3.1.0 contact timing per shot (pure, unit-tested): defensive
+        /// shots meet the ball late with soft hands, horizontal-bat shots
+        /// contact earlier, drives in between. Bowling/throw release use
+        /// their own values via KeyBlend's contactAt parameter.
+        public static float ContactPhase(int shot)
+        {
+            switch (shot)
+            {
+                case 0: case 8: return 0.74f;   // front/back defence: late, soft
+                case 3: case 9: return 0.60f;   // pull/hook: early, in front
+                case 2: case 5: return 0.64f;   // cut/late cut
+                case 4: return 0.66f;           // sweep
+                case 7: return 0.70f;           // loft: let it come, swing up
+                default: return 0.68f;          // drives
+            }
+        }
+        /// Anticipation dip curve: 0 at start/contact, peaks mid-load.
+        public static float AnticipationDip(float phase, float contactAt)
+        {
+            float load = Mathf.Clamp01(phase / Mathf.Max(0.1f, contactAt));
+            return Mathf.Sin(load * Mathf.PI) * (1f - load * 0.35f);
+        }
         static PoseDef KeyBlend(PoseDef a, PoseDef b, PoseDef c, PoseDef d, float p)
+        { return KeyBlend(a, b, c, d, p, 0.68f); }
+        static PoseDef KeyBlend(PoseDef a, PoseDef b, PoseDef c, PoseDef d, float p, float contactAt)
         {
             // a->b anticipation (load), b->c strike/release (fast middle),
             // c->d follow-through (long decelerating settle).
-            if (p < 0.35f) return PoseDef.Lerp(a, b, EaseInOut(p / 0.35f));
-            if (p < 0.68f) return PoseDef.Lerp(b, c, EaseAnticipation((p - 0.35f) / 0.33f));
-            return PoseDef.Lerp(c, d, EaseFollowThrough((p - 0.68f) / 0.32f));
+            float loadEnd = Mathf.Max(0.15f, contactAt - 0.33f);
+            if (p < loadEnd) return PoseDef.Lerp(a, b, EaseInOut(p / loadEnd));
+            if (p < contactAt) return PoseDef.Lerp(b, c, EaseAnticipation((p - loadEnd) / (contactAt - loadEnd)));
+            return PoseDef.Lerp(c, d, EaseFollowThrough((p - contactAt) / (1f - contactAt)));
         }
 
         public void Idle(float t)
@@ -1761,7 +1786,15 @@ namespace TestCricket.Presentation
                     follow.BatEuler = new Vector3(-188, 24, 18);
                     break;
             }
-            ApplyPose(KeyBlend(stance, back, contact, follow, p), LeftHandBat);
+            float contactAt = ContactPhase(shot);
+            var pose = KeyBlend(stance, back, contact, follow, p, contactAt);
+            // Anticipation: hips sink + extra coil while loading, released
+            // into contact; head stays level (counter the torso coil).
+            float dip = AnticipationDip(p, contactAt);
+            pose.HipsPos.y -= dip * 0.035f;
+            pose.TorsoY -= dip * 7f;
+            pose.HeadY += dip * 5f;
+            ApplyPose(pose, LeftHandBat);
         }
 
         public void BowlingRunup(float dt, bool spin, float speed01 = 1f)
@@ -1809,7 +1842,9 @@ namespace TestCricket.Presentation
             var start = PoseDef.Base();
             start.TorsoX = 14; start.TorsoY = -18; start.ArmLX = -70; start.ArmRX = -70;
             start.ForeLX = -70; start.ForeRX = -70; start.LegLX = -34; start.LegRX = 24;
-            ApplyPose(KeyBlend(start, gather, release, follow, p), LeftArmBowl);
+            var bowlPose = KeyBlend(start, gather, release, follow, p, spin ? 0.66f : 0.62f);
+            bowlPose.HipsPos.y -= AnticipationDip(p, spin ? 0.66f : 0.62f) * 0.03f;
+            ApplyPose(bowlPose, LeftArmBowl);
         }
         public void RunCycle(float dt, float speed01 = 1f)
         {
@@ -1900,7 +1935,7 @@ namespace TestCricket.Presentation
             var gather = PoseDef.Base();
             gather.HipsPos = new Vector3(0, 0.86f, 0.02f); gather.TorsoX = 22;
             gather.LegLX = -26; gather.KneeL = 44; gather.LegRX = 18; gather.KneeR = 40;
-            ApplyPose(KeyBlend(gather, wind, release, follow, p), LeftHandBat);
+            ApplyPose(KeyBlend(gather, wind, release, follow, p, 0.64f), LeftHandBat);
         }
         public void DiveCatch(float phase) { DiveCatch(phase, 1f); }
         public void DiveCatch(float phase, float dir)
@@ -2075,30 +2110,35 @@ namespace TestCricket.Presentation
             float k = 1f - Mathf.Exp(-15f * dt);
             float kSlow = 1f - Mathf.Exp(-8.5f * dt);
             float kTorso = 1f - Mathf.Exp(-10.5f * dt); // torso lags limbs
-            float kHead = 1f - Mathf.Exp(-12f * dt);
+            float kHead = 1f - Mathf.Exp(-14f * dt);
+            float kWrist = 1f - Mathf.Exp(-13f * dt);  // v3.1 bat hands track
+            float kAnkle = 1f - Mathf.Exp(-11f * dt);
             body.localPosition = Vector3.Lerp(body.localPosition, target.BodyPos, kSlow);
             body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.Euler(target.BodyEuler), kSlow);
             hips.localPosition = Vector3.Lerp(hips.localPosition, target.HipsPos, k);
             lookYaw = Mathf.Lerp(lookYaw, lookYawTarget, 1f - Mathf.Exp(-10f * dt));
             lookPitch = Mathf.Lerp(lookPitch, lookPitchTarget, 1f - Mathf.Exp(-10f * dt));
             SetJoint(torso, target.TorsoX, target.TorsoY, target.TorsoZ, kTorso);
-            SetJoint(neck, target.HeadX * 0.35f + lookPitch * 0.35f, target.HeadY * 0.35f + lookYaw * 0.35f, 0, kHead);
-            SetJoint(head, target.HeadX * 0.65f + lookPitch * 0.65f, target.HeadY * 0.65f + lookYaw * 0.65f, 0, kHead);
+            // Head tracking yields while the torso is wound up (contact),
+            // so look-at never fights the shot/bowling pose.
+            float lookW = 1f - Mathf.Min(0.55f, Mathf.Abs(target.TorsoY) / 110f);
+            SetJoint(neck, target.HeadX * 0.35f + lookPitch * 0.35f * lookW, target.HeadY * 0.35f + lookYaw * 0.35f * lookW, 0, kHead);
+            SetJoint(head, target.HeadX * 0.65f + lookPitch * 0.65f * lookW, target.HeadY * 0.65f + lookYaw * 0.65f * lookW, 0, kHead);
             SetJoint(shoulderL, target.ArmLX, 0, target.ArmLZ, k);
             SetJoint(shoulderR, target.ArmRX, 0, target.ArmRZ, k);
             SetJoint(elbowL, target.ForeLX, 0, 0, k);
             SetJoint(elbowR, target.ForeRX, 0, 0, k);
-            SetJoint(wristL, target.WristLX, 0, target.WristLZ, kSlow);
-            SetJoint(wristR, target.WristRX, 0, target.WristRZ, kSlow);
+            SetJoint(wristL, target.WristLX, 0, target.WristLZ, kWrist);
+            SetJoint(wristR, target.WristRX, 0, target.WristRZ, kWrist);
             SetJoint(hipL, target.LegLX, 0, target.LegLZ, k);
             SetJoint(hipR, target.LegRX, 0, target.LegRZ, k);
             SetJoint(kneeL, target.KneeL, 0, 0, k);
             SetJoint(kneeR, target.KneeR, 0, 0, k);
-            SetJoint(ankleL, target.AnkleL, 0, 0, kSlow);
-            SetJoint(ankleR, target.AnkleR, 0, 0, kSlow);
+            SetJoint(ankleL, target.AnkleL, 0, 0, kAnkle);
+            SetJoint(ankleR, target.AnkleR, 0, 0, kAnkle);
             if (Bat != null)
                 Bat.localRotation = Quaternion.Slerp(Bat.localRotation, Quaternion.Euler(target.BatEuler),
-                    1f - Mathf.Exp(-16f * dt));
+                    1f - Mathf.Exp(-19f * dt));
             if (chest != null)
             {
                 float breath = 1f + Mathf.Sin(Time.time * 1.7f + (identity != null ? identity.shirtNumber : 0)) * 0.012f;
@@ -2135,7 +2175,7 @@ namespace TestCricket.Presentation
             lastRootPos = transform.position;
             // Foot grounding: pull ankles to ground plane via leg IK when
             // standing/crouched (not mid run-cycle), small corrections only.
-            if (rootSpeed < 0.6f && ankleL != null && ankleR != null)
+            if (rootSpeed < 2.4f && ankleL != null && ankleR != null)
             {
                 GroundFoot(hipL, kneeL, ankleL);
                 GroundFoot(hipR, kneeR, ankleR);
@@ -2165,7 +2205,7 @@ namespace TestCricket.Presentation
             float ankleH = 0.09f;
             Vector3 a = ankle.position;
             float err = a.y - ankleH;
-            if (Mathf.Abs(err) < 0.005f || Mathf.Abs(err) > 0.16f) return;
+            if (Mathf.Abs(err) < 0.005f || Mathf.Abs(err) > (rootSpeed < 0.6f ? 0.16f : 0.07f)) return;
             Vector3 target = new Vector3(a.x, ankleH, a.z);
             Vector3 pole = transform.TransformDirection(Vector3.forward);
             IkSolver.ApplyTwoBone(hip, knee, ankle, target, pole, 0.65f);

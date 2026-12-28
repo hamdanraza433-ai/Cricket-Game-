@@ -72,6 +72,26 @@ namespace TestCricket.Core
             }
         }
 
+        /// v3.1.0 contact geometry (pure, tested): where on the bat the
+        /// ball meets it. Wide balls are harder to middle with vertical
+        /// shots but suit cuts; high balls suit pull/hook, cramp drives.
+        /// Bounded 0.82..1.05, mean ~1 so balance is preserved.
+        public static float ContactGeometry(int shot, float lineX, float heightM)
+        {
+            float wide = Mathf.Clamp01(Mathf.Abs(lineX) / 0.85f);   // 0 stump line, 1 wide
+            float high = Mathf.Clamp01((heightM - 0.55f) / 0.75f); // 0 knee, 1 chest+
+            float f;
+            switch (shot)
+            {
+                case 2: case 5: f = 0.94f + wide * 0.11f - high * 0.04f; break; // cuts want width
+                case 3: case 9: f = 0.92f + high * 0.13f - wide * 0.05f; break; // pull/hook want height
+                case 4: f = 1.02f - high * 0.16f; break;                        // sweep wants it low
+                case 0: case 8: f = 1.03f - wide * 0.10f - high * 0.05f; break; // defence close to body
+                default: f = 1.04f - wide * 0.14f - high * 0.09f; break;        // drives want it straight/full
+            }
+            return Mathf.Clamp(f, 0.82f, 1.05f);
+        }
+
         /// Leave judgement: safe leave outside off / over the top; dangerous
         /// leave when it is hitting the stumps.
         public static float LeaveSafety(float xAtStumps, float yAtStumps)

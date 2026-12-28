@@ -53,6 +53,28 @@ namespace TestCricket.Gameplay
         public float BounceMul = 1f, SpinMul = 1f, SeamMul = 1f, SwingMul = 1f, OutfieldMul = 1f;
         public void ConfigurePitch(float bounce, float spin, float seam, float swing, float outfield)
         { BounceMul = bounce; SpinMul = spin; SeamMul = seam; SwingMul = swing; OutfieldMul = outfield; }
+        // v3.1.0 ball/pitch state: age 0=new ball .. 1=80 overs, wear
+        // 0=day1 .. 1=day5. New ball seams more; worn pitch bounces unevenly.
+        public float BallAge01, PitchWear01;
+        public void SetBallState(float age01, float wear01)
+        { BallAge01 = Mathf.Clamp01(age01); PitchWear01 = Mathf.Clamp01(wear01); }
+        /// Seam deviation scale by ball age (pure, tested): proud seam on
+        /// the new ball, flattened by 80 overs. Mean-preserving around
+        /// mid-age so balance is unchanged.
+        public static float SeamAgeScale(float age01)
+        { return Mathf.Lerp(1.18f, 0.72f, Mathf.Clamp01(age01)); }
+        /// Uneven-bounce factor from pitch wear (pure, tested): bounded
+        /// +/-7% at full wear, deterministic in bounce position so DRS
+        /// replays of the same ball agree.
+        public static float UnevenBounce(float wear01, float x, float z)
+        {
+            float h = Mathf.Sin(x * 127.1f + z * 311.7f) * 43758.5453f;
+            float frac = h - Mathf.Floor(h); // 0..1
+            return 1f + (frac - 0.5f) * 0.14f * Mathf.Clamp01(wear01);
+        }
+        /// Surface at a point: pitch strip vs outfield (pure, tested).
+        public static bool OnPitch(Vector3 p)
+        { return Mathf.Abs(p.x) < 1.7f && Mathf.Abs(p.z) < 10.6f; }
         public int Bounces;
         public const float Radius = 0.036f;
         const float Gravity = -9.81f, DragK = 0.006f, Restitution = 0.72f, PitchFriction = 0.82f;
@@ -101,8 +123,16 @@ namespace TestCricket.Gameplay
                 Pos.y = Radius;
                 if (Mathf.Abs(Vel.y) > 1.2f)
                 {
-                    Vel.y = -Vel.y * Mathf.Clamp(Restitution * BounceMul, 0.45f, 0.88f);
-                    float fric = Mathf.Clamp(PitchFriction + (BounceMul - 1f) * 0.25f, 0.68f, 0.90f);
+                    // v3.1.0 surface-aware bounce: outfield is softer and
+                    // grippier than the pitch strip; worn pitch adds
+                    // bounded uneven bounce on the delivery bounce.
+                    bool onPitch = OnPitch(Pos);
+                    float rest = Restitution * BounceMul * (onPitch ? 1f : 0.78f);
+                    if (!HasBounced && onPitch)
+                        rest *= UnevenBounce(PitchWear01, Pos.x, Pos.z);
+                    Vel.y = -Vel.y * Mathf.Clamp(rest, 0.38f, 0.88f);
+                    float fric = Mathf.Clamp(PitchFriction + (BounceMul - 1f) * 0.25f
+                        - (onPitch ? 0f : 0.10f), 0.58f, 0.90f);
                     Vel.x *= fric; Vel.z *= fric;
                     // Tangential spin friction: surface spin grips the pitch
                     // and kicks the ball sideways/forward; spin restitution
@@ -111,7 +141,7 @@ namespace TestCricket.Gameplay
                     Vel.z += Mathf.Clamp(-AngularVel.x * Radius * 1.4f, -1.0f, 1.0f);
                     AngularVel = new Vector3(AngularVel.x * -0.35f,
                         AngularVel.y * 0.45f, AngularVel.z * -0.35f);
-                    if (!HasBounced) Vel.x += SpinStrength * SpinMul + SeamStrength * SeamMul; // turn / seam off the pitch
+                    if (!HasBounced) Vel.x += SpinStrength * SpinMul + SeamStrength * SeamMul * SeamAgeScale(BallAge01); // turn / seam (age-scaled)
                     HasBounced = true; Bounces++; bounced = true;
                 }
                 else { Vel.y = 0f; Rolling = true; }
