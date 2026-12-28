@@ -1,0 +1,12 @@
+<linker>
+  <!-- JsonUtility deserializes these via reflection; keep them under IL2CPP stripping. -->
+  <assembly fullname="TestCricket.Runtime">
+    <type fullname="TestCricket.Data.TeamsFile" preserve="all"/>
+    <type fullname="TestCricket.Data.TeamData" preserve="all"/>
+    <type fullname="TestCricket.Data.PlayerData" preserve="all"/>
+      <type fullname="TestCricket.Core.MatchSaveData" preserve="all"/>
+      <type fullname="TestCricket.Core.InningsSaveData" preserve="all"/>
+      <type fullname="TestCricket.Core.BatterSave" preserve="all"/>
+      <type fullname="TestCricket.Core.BowlerSave" preserve="all"/>
+  </assembly>
+</linker>
