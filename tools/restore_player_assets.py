@@ -36,6 +36,10 @@ def main() -> int:
         if os.path.exists(target):
             data = open(target, "rb").read()
             if hashlib.sha256(data).hexdigest() == entry["sha256"]:
+                meta_src = os.path.join(ENCODED, name + ".meta.txt")
+                if not check_only and os.path.exists(meta_src) and not os.path.exists(target + ".meta"):
+                    with open(target + ".meta", "w") as f:
+                        f.write(open(meta_src).read())
                 print(f"OK      {name} ({len(data)} bytes)")
                 continue
         if check_only:
@@ -49,6 +53,10 @@ def main() -> int:
         assert len(data) == entry["bytes"], f"size mismatch for {name}"
         with open(target, "wb") as f:
             f.write(data)
+        meta_src = os.path.join(ENCODED, name + ".meta.txt")
+        if os.path.exists(meta_src):
+            with open(target + ".meta", "w") as f:
+                f.write(open(meta_src).read())
         print(f"RESTORED {name} ({len(data)} bytes, sha256 {digest[:16]}...)")
     if bad:
         print(f"{bad} asset(s) missing/mismatched")

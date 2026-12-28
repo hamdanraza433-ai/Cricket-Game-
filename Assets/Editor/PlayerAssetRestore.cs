@@ -29,7 +29,16 @@ namespace TestCricket.Editor
 
         static PlayerAssetRestore()
         {
-            // Defer until the editor is idle so AssetDatabase is ready.
+            // Restore synchronously (plain file IO): a deferred delayCall
+            // never fires in -batchmode -quit runs, and Unity deletes the
+            // orphan .meta files of missing assets during its first
+            // refresh, losing their GUIDs. Verified on a clean GitHub
+            // checkout 2026-12-28: deferred restore left variants=0.
+            try { Restore(logOnlyWhenChanged: true); }
+            catch (Exception e)
+            {
+                Debug.LogError("PlayerAssetRestore: " + e.Message);
+            }
             EditorApplication.delayCall += () => Restore(logOnlyWhenChanged: true);
         }
 
@@ -60,6 +69,19 @@ namespace TestCricket.Editor
                     Debug.LogError("PlayerAssetRestore: bad base64 in " + name + ".b64: " + e.Message);
                     continue;
                 }
+                // Restore the .meta too (stored as <name>.meta.txt):
+                // Unity deletes orphan metas of missing assets on first
+                // refresh, so a clean checkout can lose the GUIDs before
+                // this hook runs.
+                string metaSource = Path.Combine(encodedDir, name + ".meta.txt");
+                string metaTarget = targetPath + ".meta";
+                if (File.Exists(metaSource) &&
+                    (!File.Exists(metaTarget) ||
+                     File.ReadAllText(metaTarget) != File.ReadAllText(metaSource)))
+                {
+                    File.WriteAllText(metaTarget, File.ReadAllText(metaSource));
+                    restored++;
+                }
                 if (File.Exists(targetPath) &&
                     Sha256(File.ReadAllBytes(targetPath)) == Sha256(bytes))
                     continue; // already the exact asset
@@ -71,7 +93,7 @@ namespace TestCricket.Editor
             }
             if (restored > 0)
             {
-                AssetDatabase.Refresh();
+                try { AssetDatabase.Refresh(); } catch { /* early load */ }
                 Debug.Log("PLAYER_ASSETS_RESTORED count=" + restored);
             }
             else if (!logOnlyWhenChanged)

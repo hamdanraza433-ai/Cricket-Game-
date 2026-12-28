@@ -103,6 +103,7 @@ namespace TestCricket.Editor
         }
         public static void BuildAndroid()
         {
+            PlayerAssetRestore.Restore(logOnlyWhenChanged: false);
             GenerateScene();
             ConfigurePlayer();
             var options = new BuildPlayerOptions
@@ -133,6 +134,7 @@ namespace TestCricket.Editor
         }
         public static void SelfTest()
         {
+            PlayerAssetRestore.Restore(logOnlyWhenChanged: false);
             int pass = 0, fail = 0;
             void Check(string name, bool cond) { if (cond) { pass++; Debug.Log("PASS " + name); } else { fail++; Debug.LogError("FAIL " + name); } }
             var e = new MatchEngine(2);
