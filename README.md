@@ -1,7 +1,7 @@
 # TEST CRICKET — Latest: v3.2.0
 
 > **Latest version: v3.2.0** (versionCode 32). APK: `TestCricket-v3.2.0.apk`.
-> Old versions are in `releases-archive/`. Full index: `docs/RELEASES.md`.
+> Old APKs/screenshots are deleted on each release. Full index: `docs/RELEASES.md`.
 > GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
 
 # TEST CRICKET — v3.2.0 Ownership Cycle: hardening, soak depth, perf
