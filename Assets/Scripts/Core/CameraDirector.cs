@@ -174,10 +174,64 @@ namespace TestCricket.Core
                 case 2: // overhead tactical
                     return new CamPose(new Vector3(0f, 46f, -6f),
                         new Vector3(ball.x * 0.4f, 0f, ball.z * 0.4f), 42f);
+                case 3: // catch replay: low, square, fielder + ball large
+                    return new CamPose(new Vector3(
+                        Mathf.Clamp(ball.x * 0.55f, -30f, 30f), 2.2f,
+                        Mathf.Clamp(ball.z + 13f, -30f, 34f)),
+                        new Vector3(ball.x, Mathf.Max(0.5f, ball.y), ball.z), 30f);
+                case 4: // wicket replay: low behind striker's stumps
+                    return new CamPose(new Vector3(-1.6f, 1.5f, 15.2f),
+                        new Vector3(0f, 0.75f, 9.6f), 34f);
                 default: // side-on
                     return new CamPose(new Vector3(17f, 2.6f, Mathf.Clamp(ball.z, -10f, 14f)),
                         new Vector3(ball.x, Mathf.Max(0.6f, ball.y), ball.z), 30f);
             }
+        }
+
+        /// v3.0.0 batting close-up: low telephoto from the off side,
+        /// striker fills frame (between balls / new batter / milestone).
+        public static CamPose BattingCloseUp(Vector3 strikerPos, float drift)
+        {
+            return new CamPose(
+                strikerPos + new Vector3(4.6f + drift * 0.7f, 1.75f, -5.4f),
+                strikerPos + new Vector3(0f, 1.15f, 0f), 30f);
+        }
+
+        /// v3.0.0 ball-follow chase: behind/above the ball's velocity,
+        /// clamped inside the ground (lofted shots, boundary chases).
+        public static CamPose BallFollow(Vector3 ball, Vector3 velocity,
+            float boundaryX, float boundaryZ)
+        {
+            Vector3 dir = velocity; dir.y = 0f;
+            if (dir.sqrMagnitude < 0.5f) dir = new Vector3(ball.x, 0f, ball.z);
+            if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
+            dir.Normalize();
+            Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+            Vector3 pos = ball - dir * 17f + side * 5f + Vector3.up * 6.5f;
+            pos = ClampInsideGround(pos, boundaryX, boundaryZ);
+            return new CamPose(pos,
+                new Vector3(ball.x, Mathf.Max(0.6f, ball.y), ball.z), 32f);
+        }
+
+        /// v3.0.0 cinematic intro: eased dolly from high aerial wide
+        /// down into the broadcast idle framing. t01 0..1.
+        public static CamPose CinematicIntro(float t01, float zoom01)
+        {
+            float t = Mathf.Clamp01(t01);
+            float e = t * t * t * (t * (t * 6f - 15f) + 10f); // smootherstep
+            var wide = new CamPose(new Vector3(38f, 30f, -58f),
+                new Vector3(0f, 1f, 4f), 44f);
+            return Blend(wide, BroadcastIdle(zoom01), e);
+        }
+
+        /// Eased blend between two camera poses (smooth transitions
+        /// instead of hard cuts where a cut would jar).
+        public static CamPose Blend(CamPose a, CamPose b, float t)
+        {
+            t = Mathf.Clamp01(t);
+            float e = t * t * (3f - 2f * t);
+            return new CamPose(Vector3.Lerp(a.Pos, b.Pos, e),
+                Vector3.Lerp(a.Look, b.Look, e), Mathf.Lerp(a.Fov, b.Fov, e));
         }
 
         /// Angle (deg) subtended at camera between two world points —

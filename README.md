@@ -1,3 +1,36 @@
+# TEST CRICKET — v3.0.0 Realistic Players Upgrade
+
+- **Real skinned players**: primitive ellipsoid players replaced in game by real
+  MakeHuman (CC0) human meshes + skeletons — 4 parametric variants (different
+  build/ancestry/skin/hair), decimated for mobile, generated headless in
+  Blender/MPFB (`tools/generate_players.py`, licences in `docs/ASSET_LICENCES.md`,
+  audit in `docs/PHASE_A_AUDIT.md`). All 15 on-field rigs (striker, non-striker,
+  bowler, keeper, 9 fielders, 2 umpires) are skinned on Medium+; key roles stay
+  skinned on Low, fielders fall back to the procedural rig there.
+- **Animation retarget, not rewrite**: the existing cricket pose/IK system
+  (stance, 8 shots, bowling, keeping, fielding, celebrations, umpire signals)
+  now drives the skeleton via two-bone IK + spine-yaw separation. New visual
+  variants: back-foot defence vs short balls, distinct hook vs bouncers,
+  taking-guard and keeper-standing-up poses. Gameplay outcomes unchanged.
+- **Kit/equipment on bones**: helmet+grille, pads, gloves, bat, cap, surname/
+  number back print, crest — aligned to the skeleton each frame.
+- **Stadium polish** (`StadiumUpgrade6`): bowler foothole wear, sagging
+  boundary rope on posts, sightscreen wheels, overhead wirecam, broadcast
+  camera/speed-gun tripod, boundary kit bags/drinks trolley, worn fielder
+  patches. Day/evening/session/weather systems unchanged.
+- **Camera**: batting close-up + cinematic-intro cutaways added to the
+  between-overs rotation, ball-follow chase, catch/wicket replay angles,
+  eased pose blending. Broadcast/behind-bowler/side-on unchanged.
+- **Verified**: self-test **262/262 PASS** (250 + 12 new); screenshots
+  `docs/screenshots/v300-*.png` (player close-up, batting, bowling, keeper,
+  stadium day, evening, broadcast) inspected; headless perf census: 15 skinned
+  rigs = 256k tris / 90 skinned renderers, player active renderers 211,
+  total ~2.06M tris (capped census). Test Cricket only — no ODI/T20 anywhere.
+- **Honest limits**: real anatomy + skin/hair textures with hand-authored
+  procedural animation — not mocap, not photoreal scans, not Real Cricket
+  assets. Not phone-tested; no device FPS measured (60 FPS remains a target,
+  Medium default). APK `TestCricket-v3.0.0.apk`, version 3.0.0/code 30.
+
 # TEST CRICKET — v2.2.0 Gameplay Depth + Content + Audio
 
 - **Batting depth**: PERFECT/Good/Early/Late timing grades with ms feedback, confidence + stamina + balls-faced timing window, footwork factor per shot/length, leave judgement, edge/loft risk models, new **Timing Drill** in Practice Nets.

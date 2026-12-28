@@ -95,6 +95,7 @@ namespace TestCricket.Presentation
             StadiumUpgrade3.Build(root, def); // v0.8.0 Stadium Update 3 layer
             StadiumUpgrade4.Build(root, def); // v1.1.0 Stadium Update 4 layer
             StadiumUpgrade5.Build(root, def); // v1.2.0 Stadium Update 5 layer
+            StadiumUpgrade6.Build(root, def); // v3.0.0 broadcast polish layer
             MatLib.Prefix = "";
         }
 

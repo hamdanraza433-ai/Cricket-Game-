@@ -88,9 +88,9 @@ namespace TestCricket.Editor
         {
             PlayerSettings.companyName = "TestCricket";
             PlayerSettings.productName = "Test Cricket";
-            PlayerSettings.bundleVersion = "2.2.0";
+            PlayerSettings.bundleVersion = "3.0.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.testcricket.game");
-            PlayerSettings.Android.bundleVersionCode = 22;
+            PlayerSettings.Android.bundleVersionCode = 30;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
@@ -1047,6 +1047,55 @@ namespace TestCricket.Editor
                 Check("v220 timing drill exists",
                     NetsSession.Create(NetDrill.TimingDrill).DrillName() == "Timing Drill");
             }
+            // ---- v3.0.0 realistic upgrade checks ----
+            {
+                // Skinned player variants: deterministic, in range, all used.
+                var seen = new System.Collections.Generic.HashSet<int>();
+                foreach (var t in TestCricket.Data.TeamDatabase.Load())
+                    foreach (var p in t.players)
+                        seen.Add(TestCricket.Presentation.SkinnedPlayer.VariantFor(p.name));
+                Check("v300 skinned variants cover 4 bodies", seen.Count == 4);
+                Check("v300 variant deterministic",
+                    TestCricket.Presentation.SkinnedPlayer.VariantFor("A Vale") ==
+                    TestCricket.Presentation.SkinnedPlayer.VariantFor("A Vale"));
+                Check("v300 variant names present",
+                    TestCricket.Presentation.SkinnedPlayer.VariantName(0) == "PlayerA"
+                    && TestCricket.Presentation.SkinnedPlayer.VariantName(3) == "PlayerD");
+                // New animation footwork: back defence + hook go back.
+                Check("v300 back-defence footwork back",
+                    TestCricket.Presentation.PlayerRig.FootworkOffset(8).z > 0.2f);
+                Check("v300 hook footwork back",
+                    TestCricket.Presentation.PlayerRig.FootworkOffset(9).z > 0.3f);
+                Check("v300 drive footwork front unchanged",
+                    TestCricket.Presentation.PlayerRig.FootworkOffset(1).z < -0.4f);
+                // Camera additions.
+                var intro0 = CameraDirector.CinematicIntro(0f, 0.5f);
+                var intro1 = CameraDirector.CinematicIntro(1f, 0.5f);
+                var idlePose = CameraDirector.BroadcastIdle(0.5f);
+                Check("v300 cinematic intro ends at broadcast idle",
+                    Vector3.Distance(intro1.Pos, idlePose.Pos) < 0.01f
+                    && intro0.Pos.y > intro1.Pos.y);
+                var close = CameraDirector.BattingCloseUp(new Vector3(0.5f, 0, 8.85f), 0f);
+                Check("v300 batting close-up frames striker",
+                    Vector3.Distance(close.Look, new Vector3(0.5f, 1.15f, 8.85f)) < 0.01f
+                    && close.Fov <= 32f);
+                var follow = CameraDirector.BallFollow(new Vector3(30f, 4f, 30f),
+                    new Vector3(20f, 0, 20f), 68f, 76f);
+                Check("v300 ball-follow inside ground",
+                    Mathf.Abs(follow.Pos.x) <= 68f && Mathf.Abs(follow.Pos.z) <= 76f
+                    && follow.Pos.y >= 1.6f);
+                var blendMid = CameraDirector.Blend(intro0, idlePose, 0.5f);
+                Check("v300 camera blend midpoint between poses",
+                    blendMid.Pos.y < intro0.Pos.y && blendMid.Pos.y > idlePose.Pos.y);
+                var catchReplay = CameraDirector.Replay(3, new Vector3(18f, 1f, 20f));
+                var wicketReplay = CameraDirector.Replay(4, Vector3.zero);
+                Check("v300 catch/wicket replay angles sane",
+                    catchReplay.Pos.y < 4f && wicketReplay.Look.z < wicketReplay.Pos.z);
+                // Quality tiers still bound skinned detail.
+                Check("v300 graphics tiers bounded",
+                    TestCricket.Presentation.GraphicsConfig.ForTier(0).PlayerDetailDistance <
+                    TestCricket.Presentation.GraphicsConfig.ForTier(3).PlayerDetailDistance);
+            }
             Debug.Log("SELFTEST_RESULT pass=" + pass + " fail=" + fail);
             if (fail > 0) EditorApplication.Exit(1);
         }
@@ -1878,6 +1927,87 @@ namespace TestCricket.Editor
             ctrl.DebugSetEveningForScreenshot(-1f);
             TestCricket.Presentation.VolumetricLighting.SetSession(0f);
             Debug.Log("V220_SCREENSHOTS_DONE");
+        }
+
+        /// v3.0.0 realistic upgrade screenshots: skinned player close-up,
+        /// batting, bowling, stadium day, evening, broadcast.
+        /// Run: -executeMethod TestCricket.Editor.BuildScript.ScreenshotsV300
+        public static void ScreenshotsV300()
+        {
+            GenerateScene();
+            var go = GameObject.Find("GameController");
+            var ctrl = go.GetComponent<GameController>();
+            typeof(GameController).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(ctrl, null);
+            var ui = go.GetComponent<TestCricket.UI.UIManager>();
+            if (ui != null)
+                typeof(TestCricket.UI.UIManager).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(ui, null);
+            Directory.CreateDirectory("../test-cricket/docs/screenshots");
+            var cam = Camera.main;
+            if (cam == null) { Debug.LogError("No camera"); EditorApplication.Exit(1); return; }
+            var canvas = RootCanvas();
+            Screen.SetResolution(1920, 1080, false);
+            cam.aspect = 1920f / 1080f;
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam; canvas.planeDistance = 1f;
+                var scaler = canvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (scaler != null)
+                {
+                    scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+                    scaler.scaleFactor = 480f / 1080f;
+                }
+            }
+            TestCricket.Presentation.GraphicsConfig.ApplyTier(2); // High for shots
+            void Shot(string name, Vector3 pos, Vector3 look, float fov, bool showUi)
+            {
+                if (canvas != null) canvas.gameObject.SetActive(showUi);
+                cam.fieldOfView = fov;
+                cam.transform.position = pos; cam.transform.LookAt(look);
+                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                { rig.SetDetailVisible(true); rig.SnapPose(); }
+                Canvas.ForceUpdateCanvases();
+                var rt = new RenderTexture(1920, 1080, 24);
+                cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); tex.Apply();
+                File.WriteAllBytes("../test-cricket/docs/screenshots/" + name, tex.EncodeToPNG());
+                cam.targetTexture = null; RenderTexture.active = null;
+                Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+                Debug.Log("SCREENSHOT " + name);
+            }
+            if (ui != null) ui.HideSplash();
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v300-warmup.png", new Vector3(42f, 20f, -46f), new Vector3(0, 2f, 0), 42f, false);
+            int skinned = 0; long skinnedTris = 0;
+            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                if (rig.SkinnedActive) { skinned++; skinnedTris += rig.SkinnedTris; }
+            Debug.Log("V300_SKINNED rigs=" + skinned + " tris=" + skinnedTris);
+            ctrl.DebugSetupPhase5Screenshot("batter");
+            Shot("v300-player-closeup.png", new Vector3(2.2f, 1.7f, 5.6f), new Vector3(0.4f, 1.05f, 8.9f), 36f, false);
+            Shot("v300-batting.png", new Vector3(4.6f, 2.0f, 2.6f), new Vector3(0.2f, 1.0f, 8.8f), 34f, false);
+            ctrl.DebugSetupPhase5Screenshot("bowler");
+            Shot("v300-bowling.png", new Vector3(3.8f, 2.1f, -14.8f), new Vector3(0.3f, 1.2f, -10.8f), 34f, false);
+            ctrl.DebugSetupPhase5Screenshot("keeper");
+            Shot("v300-keeper.png", new Vector3(3.4f, 1.8f, 15.8f), new Vector3(0f, 0.8f, 12.2f), 36f, false);
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v300-stadium-day.png", new Vector3(46f, 22f, -50f), new Vector3(0, 2f, 4f), 42f, false);
+            if (ui != null)
+            {
+                ui.ScoreText.text = "EMR  187/3   (64.2 ov)";
+                ui.DetailText.text = "Vale 82* (141)   Mercer 41 (88)   RR 2.91";
+                ui.OverText.text = "1  \u2022  4  \u2022  2  wd";
+                ui.ContextText.text = "EMR lead by 112  \u2022  Day 2, Session 2  \u2022  Inn 2";
+            }
+            Shot("v300-broadcast.png", new Vector3(0f, 12f, -31.5f), new Vector3(0f, 1f, 8f), 25.5f, true);
+            ctrl.DebugSetEveningForScreenshot(1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(1f);
+            Shot("v300-evening.png", new Vector3(42f, 16f, -48f), new Vector3(0f, 4f, 6f), 42f, false);
+            ctrl.DebugSetEveningForScreenshot(-1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(0f);
+            Debug.Log("V300_SCREENSHOTS_DONE");
         }
 
         /// v2.1.0 headless perf profile: renderer/triangle census in a

@@ -1813,12 +1813,26 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
                     look = new Vector3(bx + 13f - 4f, 6.0f, 0f);
                     targetFov = 40f;
                 }
-                else
+                else if (cutawayKind == 2)
                 {
                     // Aerial top-down.
                     targetPos = new Vector3(drift * 4.0f, 105f, -16f);
                     look = new Vector3(0f, 0f, 4f);
                     targetFov = 50f;
+                }
+                else if (cutawayKind == 3 && striker != null)
+                {
+                    // v3.0.0 batting close-up; striker takes guard.
+                    striker.TakingGuard(Time.time);
+                    var bp = CameraDirector.BattingCloseUp(striker.transform.position, drift);
+                    targetPos = bp.Pos; look = bp.Look; targetFov = bp.Fov;
+                }
+                else
+                {
+                    // v3.0.0 cinematic intro dolly into broadcast framing.
+                    float t01 = 1f - cutawayTimer / CutawaySeconds;
+                    var ip = CameraDirector.CinematicIntro(t01, camZoom01);
+                    targetPos = ip.Pos; look = ip.Look; targetFov = ip.Fov;
                 }
             }
             else if (camCloseup > 0f && camCloseTarget != null)
@@ -2049,7 +2063,7 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
         /// UpdateCamera and only applies while phase is Idle/Between.
         public void TriggerBroadcastCutaway()
         {
-            cutawayKind = cutawayCount % 3;
+            cutawayKind = cutawayCount % 5;
             cutawayCount++;
             cutawayTimer = CutawaySeconds;
             if (ui != null) ui.ShowReplayWipe("END OF OVER " + engine.OversCompleted,
@@ -2091,15 +2105,24 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
         IEnumerator SwingAnim(PlayerRig rig, int shot, float dirSign)
         {
             float t = 0f;
+            // v3.0.0 visual-only animation variants (outcomes unchanged):
+            // defend a short ball off the back foot; hook a bouncer
+            // instead of pulling it.
+            int animShot = shot;
+            if (delivery != null)
+            {
+                if (shot == 0 && delivery.BouncePoint.z < 4.2f) animShot = 8;
+                else if (shot == 3 && delivery.Type == TestCricket.Gameplay.DeliveryType.Bouncer) animShot = 9;
+            }
             Vector3 basePos = rig.transform.position;
-            Vector3 foot = PlayerRig.FootworkOffset(shot);
+            Vector3 foot = PlayerRig.FootworkOffset(animShot);
             // Advancing down the pitch to spin on sweep/loft: stumping risk.
             if (delivery.IsSpin && (shot == 4 || shot == 7)) foot += new Vector3(0, 0, -0.85f);
             while (t < 0.55f)
             {
                 t += Time.deltaTime;
                 float p = Mathf.Clamp01(t / 0.55f);
-                rig.BattingSwing(p, shot, dirSign);
+                rig.BattingSwing(p, animShot, dirSign);
                 float stride = Mathf.Sin(Mathf.Clamp01(p * 1.6f) * Mathf.PI * 0.5f);
                 rig.transform.position = basePos + foot * stride;
                 yield return null;
@@ -3156,7 +3179,7 @@ sun.shadows = LightShadows.Soft; sun.shadowStrength = 0.90f;
             bool outIsNonStriker, ExtraType extra, int fielderIndex = -1)
         {
             CamCelebrationShot();
-            camReplayKind = (camReplayKind + 1) % 3; camReplayT = 1.45f;
+            camReplayKind = (camReplayKind + 1) % 5; camReplayT = 1.45f;
             if (how != Dismissal.RunOut && how != Dismissal.Stumped && how != Dismissal.LBW)
                 ui.MessageText.text = "WICKET!";
             else if (how == Dismissal.LBW) ui.MessageText.text = "OUT! LBW";

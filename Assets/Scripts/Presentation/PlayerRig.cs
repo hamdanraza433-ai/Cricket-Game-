@@ -101,6 +101,27 @@ namespace TestCricket.Presentation
         Transform hipL, hipR, kneeL, kneeR, ankleL, ankleR;
         public Transform Bat;
         readonly List<GameObject> detailParts = new List<GameObject>();
+
+        /// v3.0.0: world-space joint snapshot retargeted onto the real
+        /// skinned skeleton (SkinnedPlayer) every LateUpdate.
+        public struct JointSnapshot
+        {
+            public Quaternion RootRot, BodyRot, HeadRot;
+            public float TorsoYaw;
+            public Quaternion AnkleRotL, AnkleRotR, WristRotL, WristRotR;
+            public Vector3 Hips, Neck, ElbowL, ElbowR, WristL, WristR;
+            public Vector3 KneeL, KneeR, AnkleL, AnkleR;
+            public bool HasBat; public Vector3 BatGrip; public Quaternion BatRot;
+        }
+        SkinnedPlayer skinned;
+        string skinnedKey = "";
+        public bool SkinnedActive => skinned != null && skinned.Ready && skinned.IsVisible;
+        public int SkinnedTris => skinned != null ? skinned.TriCount : 0;
+        bool IsKeyRole => name == "Striker" || name == "NonStriker" ||
+                          name == "Bowler" || name == "Keeper";
+        /// Key roles always skinned; fielders/umpires skinned except on
+        /// Low tier (perf), where the procedural rig shows instead.
+        public bool WantSkinned => IsKeyRole || GraphicsConfig.Tier >= 1;
         PoseDef target = PoseDef.Base();
         float runPhase, walkPhase, detailTimer, lookYaw, lookPitch, lookYawTarget, lookPitchTarget;
         bool detailVisible = true;
@@ -674,6 +695,65 @@ namespace TestCricket.Presentation
             detailTimer = (IdHash % 10) * 0.035f; // stagger LOD checks across rigs
             ApplyPose(target, false);
             SetDetailVisible(detailVisible);
+            RefreshSkinned();
+        }
+
+        void RefreshSkinned()
+        {
+            string key = identityKey + "|" + name;
+            if (skinned != null && skinnedKey != key)
+            {
+                if (Application.isPlaying) Destroy(skinned.gameObject);
+                else DestroyImmediate(skinned.gameObject);
+                skinned = null;
+            }
+            if (skinned == null)
+            {
+                skinned = SkinnedPlayer.TryCreate(transform, identity, accent,
+                    kitRole, teamMark, sweater, key);
+                skinnedKey = key;
+            }
+            ApplySkinnedVisibility();
+        }
+        void ApplySkinnedVisibility()
+        {
+            bool show = skinned != null && skinned.Ready && WantSkinned;
+            if (skinned != null) skinned.SetVisible(show);
+            if (body != null)
+                foreach (var r in body.GetComponentsInChildren<MeshRenderer>(true))
+                    r.enabled = !show;
+        }
+        public JointSnapshot Snapshot()
+        {
+            Quaternion invRoot = Quaternion.Inverse(transform.rotation);
+            var snap = new JointSnapshot
+            {
+                RootRot = transform.rotation,
+                BodyRot = body != null ? body.localRotation : Quaternion.identity,
+                HeadRot = head != null ? invRoot * head.rotation : Quaternion.identity,
+                TorsoYaw = torso != null ? torso.localRotation.eulerAngles.y : 0f,
+                Hips = hips != null ? hips.position : transform.position,
+                Neck = neck != null ? neck.position : transform.position + Vector3.up * 1.5f,
+                ElbowL = elbowL.position, ElbowR = elbowR.position,
+                WristL = wristL.position, WristR = wristR.position,
+                KneeL = kneeL.position, KneeR = kneeR.position,
+                AnkleL = ankleL.position, AnkleR = ankleR.position,
+                AnkleRotL = invRoot * ankleL.rotation,
+                AnkleRotR = invRoot * ankleR.rotation,
+                WristRotL = invRoot * wristL.rotation,
+                WristRotR = invRoot * wristR.rotation,
+                HasBat = Bat != null,
+            };
+            if (Bat != null)
+            {
+                snap.BatGrip = Bat.TransformPoint(new Vector3(0f, -0.02f, 0f));
+                snap.BatRot = Bat.rotation;
+            }
+            return snap;
+        }
+        public void DriveSkinned()
+        {
+            if (SkinnedActive) skinned.Drive(Snapshot());
         }
 
         Transform Joint(string n, Transform parent, Vector3 pos)
@@ -1450,6 +1530,32 @@ namespace TestCricket.Presentation
             p.KneeL = 88; p.KneeR = 88; p.AnkleL = -28; p.AnkleR = -28;
             ApplyPose(p, false);
         }
+        /// Taking guard: bat taps the crease, looks around the field,
+        /// settles — used between balls / new batter arrival.
+        public void TakingGuard(float t)
+        {
+            var p = StancePose(t);
+            float tap = Mathf.Abs(Mathf.Sin(t * 4.2f));
+            p.HipsPos.y = 0.88f + tap * 0.012f;
+            p.TorsoX = 16; p.TorsoY = -26 + Mathf.Sin(t * 0.9f) * 14f;
+            p.HeadY = 30 + Mathf.Sin(t * 0.9f) * 26f; p.HeadX = -6;
+            p.ArmRX = -48 - tap * 14f; p.BatEuler = new Vector3(-14 - tap * 16f, -10, 8);
+            ApplyPose(p, LeftHandBat);
+        }
+        /// Keeper standing up to the stumps (spin): upright, gloves
+        /// together at waist height, weight on toes.
+        public void KeeperStandUp(float t)
+        {
+            var p = PoseDef.Base();
+            float sway = Mathf.Sin(t * 2.2f);
+            p.HipsPos = new Vector3(sway * 0.02f, 0.80f, 0.02f);
+            p.TorsoX = 24; p.HeadX = -14;
+            p.ArmLX = -44 + sway * 3f; p.ArmLZ = 10; p.ArmRX = -44 - sway * 3f; p.ArmRZ = -10;
+            p.ForeLX = -34; p.ForeRX = -34; p.WristLX = -20; p.WristRX = -20;
+            p.LegLX = -26; p.LegLZ = 9; p.LegRX = -20; p.LegRZ = -9;
+            p.KneeL = 42; p.KneeR = 38; p.AnkleL = -14; p.AnkleR = -14;
+            ApplyPose(p, false);
+        }
         public void KeeperTake() { KeeperTake(0f); }
         public void KeeperTake(float dir)
         {
@@ -1536,7 +1642,8 @@ namespace TestCricket.Presentation
             {
                 case 1: case 6: case 7: return new Vector3(0, 0, -0.55f);
                 case 4: return new Vector3(0.15f, 0, -0.45f);
-                case 2: case 3: case 5: return new Vector3(0, 0, 0.38f);
+                case 2: case 3: case 5: case 9: return new Vector3(0, 0, 0.38f);
+                case 8: return new Vector3(0, 0, 0.30f);
                 default: return new Vector3(0, 0, -0.18f);
             }
         }
@@ -1616,6 +1723,30 @@ namespace TestCricket.Presentation
                     contact.BatEuler = new Vector3(-68, 24, -8);
                     follow.TorsoX = 12; follow.TorsoY = 44; follow.ArmLX = -132; follow.ArmLZ = -8;
                     follow.ArmRX = -120; follow.ArmRZ = -54; follow.BatEuler = new Vector3(-158, 58, -24);
+                    break;
+                case 8: // Back-foot defence: rock back, bat close to body,
+                        // soft hands dropping the ball dead at the feet.
+                    back.ArmLX = -66; back.ArmLZ = 26; back.BatEuler = new Vector3(-92, -10, 10);
+                    contact.HipsPos = new Vector3(0.02f, 0.84f, 0.10f); contact.TorsoX = 22; contact.TorsoY = -30;
+                    contact.HeadX = -8; contact.HeadY = 30;
+                    contact.ArmLX = -52; contact.ArmLZ = 18; contact.ArmRX = -60; contact.ArmRZ = -10;
+                    contact.ForeLX = -46; contact.ForeRX = -52;
+                    contact.LegLX = -10; contact.KneeL = 24; contact.LegRX = 26; contact.KneeR = 40;
+                    contact.BatEuler = new Vector3(-34, -6, 6);
+                    follow = contact; follow.TorsoX = 18; follow.BatEuler = new Vector3(-48, -8, 8);
+                    break;
+                case 9: // Hook: higher than the pull, head inside the line,
+                        // wrists roll to keep it down, finer to fine leg.
+                    back.ArmLX = -124; back.ArmLZ = 36; back.BatEuler = new Vector3(-142, -28, 64);
+                    contact.HipsPos = new Vector3(-0.06f, 0.92f, 0.08f); contact.TorsoX = 2; contact.TorsoY = 26;
+                    contact.HeadX = 6; contact.HeadY = 18;
+                    contact.ArmLX = -118; contact.ArmLZ = -16; contact.ArmRX = -108; contact.ArmRZ = -56;
+                    contact.ForeLX = -30; contact.ForeRX = -44; contact.WristLX = -38; contact.WristRX = -30;
+                    contact.LegLX = -18; contact.KneeL = 30; contact.LegRX = 24; contact.KneeR = 36;
+                    contact.BatEuler = new Vector3(-116, 66, 108);
+                    follow.TorsoY = 72; follow.ArmLX = -140; follow.ArmLZ = -60;
+                    follow.ArmRX = -128; follow.ArmRZ = -84;
+                    follow.LegLX = -44; follow.KneeL = 64; follow.BatEuler = new Vector3(-154, 104, 140);
                     break;
                 default: // Loft: big backlift, vertical bat, held pose.
                     back.ArmLX = -104; back.ArmLZ = 38; back.ArmRX = -116; back.ArmRZ = 4;
@@ -1935,6 +2066,7 @@ namespace TestCricket.Presentation
             ankleL.localRotation = Quaternion.Euler(target.AnkleL, 0, 0);
             ankleR.localRotation = Quaternion.Euler(target.AnkleR, 0, 0);
             if (Bat != null) Bat.localRotation = Quaternion.Euler(target.BatEuler);
+            DriveSkinned();
         }
         void Update()
         {
@@ -1983,6 +2115,8 @@ namespace TestCricket.Presentation
                     bool near = Vector3.Distance(cam.transform.position, transform.position)
                         < GraphicsConfig.Current.PlayerDetailDistance;
                     if (near != detailVisible) SetDetailVisible(near);
+                    if (skinned != null && skinned.IsVisible != WantSkinned)
+                        ApplySkinnedVisibility();
                 }
             }
         }
@@ -2022,6 +2156,8 @@ namespace TestCricket.Presentation
                 if (reachLeft) IkSolver.ApplyTwoBone(shoulderL, elbowL, wristL, reachTarget, pole, reachWeight);
                 else IkSolver.ApplyTwoBone(shoulderR, elbowR, wristR, reachTarget, pole, reachWeight);
             }
+            // v3.0.0: retarget final pose onto the skinned skeleton.
+            DriveSkinned();
         }
         void GroundFoot(Transform hip, Transform knee, Transform ankle)
         {
