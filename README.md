@@ -1,8 +1,40 @@
-# TEST CRICKET — Latest: v3.1.0
+# TEST CRICKET — Latest: v3.2.0
 
-> **Latest version: v3.1.0** (versionCode 31). APK: `TestCricket-v3.1.0.apk`.
+> **Latest version: v3.2.0** (versionCode 32). APK: `TestCricket-v3.2.0.apk`.
 > Old versions are in `releases-archive/`. Full index: `docs/RELEASES.md`.
 > GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
+
+# TEST CRICKET — v3.2.0 Ownership Cycle: hardening, soak depth, perf
+
+Audit first (`docs/V32_PLAN.md`), then fixes per system, each compiled +
+self-tested + committed. Test Cricket only, mechanics/balance preserved,
+$0, no new assets. Quality over features — no new modes.
+
+- **Bugs found & fixed**: rain overs leaking into the next match
+  (state not reset); corrupt/hand-edited saves crashing on resume
+  (null arrays, out-of-range striker/bowler/index — now clamped);
+  LBW given **out** on NaN tracking coordinates; DRS overturning on
+  missing tracking (now umpire's call, review kept); ball staying
+  live forever on NaN launch/bad dt; NaN poisoning gameplay
+  probabilities; unbounded this-over display list under endless wides;
+  save delete leaving `.tmp` behind.
+- **Test depth**: self-test **276 → 311**, all real state assertions:
+  8 Full + 8 Quick + 4 Custom seeded full-match sims (follow-on
+  enforced and declined, AI declarations, accounting/winner/bounded
+  invariants), exact tie, innings win, declaration target, chase,
+  rain washout draw, lunch/tea/stumps sequence, new-ball window,
+  tail batting, mid-over save→resume→continue equivalence, DRS
+  retained/lost matrix, AI follow-on fatigue.
+- **Perf/warnings**: per-frame `GetComponent` in UI meter/panels and
+  per-rig `Camera.main` tag searches cached; bowler-pool allocation
+  per over removed; 47 obsolete `FindObjectsOfType` calls migrated —
+  fresh compile now **0 CS warnings** (110 before).
+- **Screenshots**: `docs/screenshots/v320-*.png` (9, inspected).
+- **Verified**: self-test **311/311 PASS**; APK 3.2.0/code32,
+  aapt2 + apksigner checked headless.
+- **Honest limits**: headless verification only — not phone-tested,
+  no device FPS/memory numbers exist; players/equipment remain
+  procedural-on-MakeHuman, boxy in extreme close-up.
 
 # TEST CRICKET — v3.1.0 Realism/Gameplay Upgrade
 

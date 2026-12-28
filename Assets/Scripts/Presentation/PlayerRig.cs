@@ -124,6 +124,7 @@ namespace TestCricket.Presentation
         public bool WantSkinned => IsKeyRole || GraphicsConfig.Tier >= 1;
         PoseDef target = PoseDef.Base();
         float runPhase, walkPhase, detailTimer, lookYaw, lookPitch, lookYawTarget, lookPitchTarget;
+        static Camera cachedMainCam; // v3.2.0: Camera.main is a tag search; resolve once
         bool detailVisible = true;
         static readonly System.Collections.Generic.Dictionary<Color, Material> kitTextMats =
             new System.Collections.Generic.Dictionary<Color, Material>();
@@ -2149,7 +2150,8 @@ namespace TestCricket.Presentation
             if (detailTimer <= 0f)
             {
                 detailTimer = 0.35f;
-                var cam = Camera.main;
+                if (cachedMainCam == null) cachedMainCam = Camera.main;
+                var cam = cachedMainCam;
                 if (cam != null)
                 {
                     bool near = Vector3.Distance(cam.transform.position, transform.position)

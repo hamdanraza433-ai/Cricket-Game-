@@ -49,6 +49,7 @@ namespace TestCricket.Core
         public readonly List<int> OverRunsHistory = new List<int>(); // Manhattan
         int currentOverRuns;
         int lastBowler = -1;
+        static readonly int[] BowlerPool = { 10, 8, 9, 7, 6, 4 };
 
         public MatchEngine(int maxOvers = 20) { Reset(maxOvers); }
         public void Reset(int maxOvers)
@@ -73,7 +74,9 @@ namespace TestCricket.Core
         /// Apply one delivery outcome. Returns events for presentation layer.
         public void ApplyBall(BallOutcome o)
         {
-            if (InningsOver) return;
+            if (InningsOver || o == null) return;
+            if (o.Runs < 0) o.Runs = 0; // corrupt outcome cannot subtract runs
+            if (o.Wicket && o.HowOut == Dismissal.None) o.HowOut = Dismissal.Bowled;
             bool legal = o.Extra != ExtraType.Wide && o.Extra != ExtraType.NoBall;
             int batRuns = (o.Extra == ExtraType.Bye || o.Extra == ExtraType.LegBye || o.Extra == ExtraType.Wide) ? 0 : o.Runs;
             int extraRuns = o.Runs - batRuns + ((o.Extra == ExtraType.Wide || o.Extra == ExtraType.NoBall) ? 1 : 0);
@@ -95,7 +98,10 @@ namespace TestCricket.Core
             bowl.RunsConceded += bowlerRuns; bowl.OverRuns += bowlerRuns;
             if (legal) { LegalBalls++; bowl.LegalBalls++; }
 
-            ThisOver.Add(o.Symbol);
+            ThisOver.Add(o.Symbol ?? "0");
+            // Display list only: cap so endless wides/no-balls cannot grow
+            // it (and the HUD join) without bound. Scoring unaffected.
+            if (ThisOver.Count > 32) ThisOver.RemoveRange(0, ThisOver.Count - 32);
 
             bool crossedRunsOdd = ((batRuns + ((o.Extra == ExtraType.Bye || o.Extra == ExtraType.LegBye || o.Extra == ExtraType.Wide) ? o.Runs : 0)) % 2) == 1;
 
@@ -174,7 +180,7 @@ namespace TestCricket.Core
         int PickNextBowler()
         {
             // Rotate through main bowlers (indices 7,8,9,10,6,4), never same bowler consecutive overs.
-            int[] pool = { 10, 8, 9, 7, 6, 4 };
+            int[] pool = BowlerPool;
             foreach (int p in pool) if (p != lastBowler && Bowlers[p].LegalBalls <= Bowlers[lastBowler < 0 ? p : lastBowler].LegalBalls) return p;
             foreach (int p in pool) if (p != lastBowler) return p;
             return 10;

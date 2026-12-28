@@ -23,6 +23,8 @@ namespace TestCricket.UI
         // v2.1.0 broadcast: score-bug accent, name-plate kicker/slide, replay wipe.
         Image scoreBugStripe, scoreBugRule; Text playerCardKicker;
         float playerCardAge; GameObject wipePanel; Text wipeLabel; float wipeTimer = -1f;
+        // v3.2.0: cached RectTransforms (were GetComponent per frame).
+        RectTransform playerCardRt, wipeRt, timingFillRt;
         Image[] wipeBars;
         public static float WipeX01(float t01)
         { t01 = Mathf.Clamp01(t01); return t01 * t01 * (3f - 2f * t01); }
@@ -408,7 +410,7 @@ namespace TestCricket.UI
             var mrt = meterBg.GetComponent<RectTransform>(); mrt.anchorMin = mrt.anchorMax = new Vector2(1f, 0f);
             mrt.anchorMin = mrt.anchorMax = new Vector2(1f, 1f); mrt.anchoredPosition = new Vector2(-330, -150); mrt.sizeDelta = new Vector2(560, 26);
             TimingFill = Panel(meterBg.transform, "TimingFill", Accent);
-            var trt = TimingFill.GetComponent<RectTransform>(); trt.anchorMin = new Vector2(0, 0); trt.anchorMax = new Vector2(0, 1);
+            var trt = TimingFill.GetComponent<RectTransform>(); timingFillRt = trt; trt.anchorMin = new Vector2(0, 0); trt.anchorMax = new Vector2(0, 1);
             trt.offsetMin = Vector2.zero; trt.offsetMax = Vector2.zero;
             MeterLabel = Label(HudPanel.transform, "", 28, Color.white, new Vector2(1f, 1f), new Vector2(-330, -112), TextAnchor.MiddleCenter, FontStyle.Normal);
             // shot buttons bottom-right: two rows of four (Phase 2 shot set)
@@ -1186,7 +1188,6 @@ namespace TestCricket.UI
             careerText = WrapLabel(CareerPanel.transform, "", 38, Color.white, new Vector2(0, 210), new Vector2(1600, 380));
             careerBtnLabels = new Text[4];
             string[] names = { "NAME", "ROLE", "STYLE", "TEAM" };
-            Action[] acts = null; // wired via lambdas below (fields may be set after build)
             for (int i = 0; i < 4; i++)
             {
                 int idx = i; float x = (i % 2 == 0 ? -460f : 460f); float y = i < 2 ? 0.46f : 0.345f;
@@ -1245,7 +1246,7 @@ namespace TestCricket.UI
         {
             PlayerCardPanel = new GameObject("PlayerCard");
             PlayerCardPanel.transform.SetParent(c, false);
-            var rt = PlayerCardPanel.AddComponent<RectTransform>();
+            var rt = PlayerCardPanel.AddComponent<RectTransform>(); playerCardRt = rt;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0f);
             rt.anchoredPosition = new Vector2(500, 480);
             rt.sizeDelta = new Vector2(900, 190);
@@ -1299,7 +1300,7 @@ namespace TestCricket.UI
         {
             wipePanel = new GameObject("BroadcastWipe");
             wipePanel.transform.SetParent(c, false);
-            var rt = wipePanel.AddComponent<RectTransform>();
+            var rt = wipePanel.AddComponent<RectTransform>(); wipeRt = rt;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(-1500f, 0f);
             rt.sizeDelta = new Vector2(760f, 1500f);
@@ -1602,9 +1603,8 @@ namespace TestCricket.UI
                 playerCardAge += Time.unscaledDeltaTime;
                 if (PlayerCardPanel != null && PlayerCardPanel.activeSelf)
                 {
-                    var rt = PlayerCardPanel.GetComponent<RectTransform>();
                     float slide = WipeX01(playerCardAge / 0.38f);
-                    rt.anchoredPosition = new Vector2(Mathf.Lerp(360f, 500f, slide), 480f);
+                    if (playerCardRt != null) playerCardRt.anchoredPosition = new Vector2(Mathf.Lerp(360f, 500f, slide), 480f);
                 }
                 if (playerCardTimer <= 0f && PlayerCardPanel != null)
                     PlayerCardPanel.SetActive(false);
@@ -1613,8 +1613,7 @@ namespace TestCricket.UI
             {
                 wipeTimer += Time.unscaledDeltaTime;
                 float t = wipeTimer / 0.8f;
-                var rt = wipePanel.GetComponent<RectTransform>();
-                rt.anchoredPosition = new Vector2(Mathf.Lerp(-1500f, 1500f, WipeX01(t)), 0f);
+                if (wipeRt != null) wipeRt.anchoredPosition = new Vector2(Mathf.Lerp(-1500f, 1500f, WipeX01(t)), 0f);
                 if (t >= 1f) { wipeTimer = -1f; wipePanel.SetActive(false); }
             }
             if (SplashPanel != null && SplashPanel.activeSelf)
@@ -1638,8 +1637,8 @@ namespace TestCricket.UI
         }
         public void SetMeter(float v01, string label)
         {
-            var rt = TimingFill.GetComponent<RectTransform>();
-            rt.anchorMax = new Vector2(Mathf.Clamp01(v01), 1f);
+            if (timingFillRt == null) return;
+            timingFillRt.anchorMax = new Vector2(Mathf.Clamp01(v01), 1f);
             TimingFill.color = v01 > 0.82f ? Gold : Accent;
             if (MeterLabel != null) MeterLabel.text = label;
         }

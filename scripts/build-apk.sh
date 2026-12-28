@@ -30,5 +30,5 @@ env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u al
   org.gradle.launcher.GradleMain "-Dorg.gradle.jvmargs=-Xmx2048m -Djava.net.preferIPv4Stack=true" \
   assembleRelease --no-daemon
 cp build/outputs/apk/release/launcher-release.apk "$PROJ/TestCricket-Phase1.apk"
-cp build/outputs/apk/release/launcher-release.apk "$PROJ/TestCricket-v3.1.0.apk"
+cp build/outputs/apk/release/launcher-release.apk "$PROJ/TestCricket-v3.2.0.apk"
 echo "APK: $PROJ/TestCricket-Phase1.apk"

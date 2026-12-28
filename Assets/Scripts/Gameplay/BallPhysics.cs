@@ -81,6 +81,10 @@ namespace TestCricket.Gameplay
 
         public void Launch(Vector3 pos, Vector3 vel, float swing, float spin, float seam = 0f)
         {
+            // Garbage in must not leave a permanently-live ball.
+            if (float.IsNaN(pos.x + pos.y + pos.z) || float.IsNaN(vel.x + vel.y + vel.z)
+                || float.IsNaN(swing + spin + seam))
+            { Active = false; Vel = Vector3.zero; return; }
             Pos = pos; Vel = vel; SwingAccel = swing; SpinStrength = spin; SeamStrength = seam;
             Active = true; HasBounced = false; Rolling = false; Bounces = 0;
             // Solve omega so Magnus accel at release == old lateral swing
@@ -111,6 +115,9 @@ namespace TestCricket.Gameplay
         public bool Step(float dt)
         {
             if (!Active) return false;
+            if (float.IsNaN(dt) || dt <= 0f) dt = 0.0001f; else if (dt > 0.1f) dt = 0.1f;
+            if (float.IsNaN(Pos.x + Pos.y + Pos.z + Vel.x + Vel.y + Vel.z))
+            { Active = false; Vel = Vector3.zero; return false; }
             bool bounced = false;
             Vector3 acc = new Vector3(0f, Gravity, 0f);
             acc += MagnusAccel();                                              // swing/drift/dip
@@ -161,6 +168,7 @@ namespace TestCricket.Gameplay
         /// Solve launch velocity from release point to bounce at target with given speed (flat-ish trajectory).
         public static Vector3 SolveToBounce(Vector3 from, Vector3 bounce, float speedMs)
         {
+            if (!(speedMs > 1f)) speedMs = 30f;
             Vector3 d = bounce - from; float dist = new Vector2(d.x, d.z).magnitude;
             float t = Mathf.Max(0.15f, dist / speedMs);
             Vector3 v = new Vector3(d.x / t, 0f, d.z / t);

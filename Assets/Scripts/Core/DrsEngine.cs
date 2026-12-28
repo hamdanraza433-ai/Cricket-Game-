@@ -130,6 +130,16 @@ namespace TestCricket.Core
         public static DrsLbwResult ReviewLbw(float pitchingX, float impactX, float impactY,
             float stumpX, float stumpY, bool shotOffered, bool originalOut)
         {
+            // No reliable tracking: technology cannot overturn, so the
+            // original decision stands and the review is retained.
+            if (float.IsNaN(impactX) || float.IsNaN(impactY)
+                || float.IsNaN(stumpX) || float.IsNaN(stumpY))
+                return new DrsLbwResult { Verdict = DrsVerdict.UmpiresCall,
+                    FinalOut = originalOut, ReviewRetained = true,
+                    PitchingText = "PITCHING: NO TRACKING",
+                    ImpactText = "IMPACT: NO TRACKING",
+                    WicketsText = "WICKETS: NO TRACKING",
+                    Summary = "UMPIRE'S CALL - no reliable ball tracking, original decision stands. Review retained." };
             DecisionEngine.LbwResult truth = DecisionEngine.Lbw(
                 pitchingX, impactX, impactY, stumpX, stumpY, shotOffered);
 

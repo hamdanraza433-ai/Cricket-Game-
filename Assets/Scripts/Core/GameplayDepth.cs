@@ -26,7 +26,7 @@ namespace TestCricket.Core
 
     public static class GameplayDepth
     {
-        static float Clamp01(float v) { return v < 0f ? 0f : v > 1f ? 1f : v; }
+        static float Clamp01(float v) { return float.IsNaN(v) ? 0f : v < 0f ? 0f : v > 1f ? 1f : v; }
 
         // ---------- 1. Batting depth ----------
 

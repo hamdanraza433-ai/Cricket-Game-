@@ -194,7 +194,7 @@ namespace TestCricket.Core
             QualitySettings.shadows = profile.ShadowsOn ? ShadowQuality.All : ShadowQuality.Disable;
             QualitySettings.shadowDistance = profile.ShadowDistance;
             QualitySettings.shadowCascades = profile.ShadowCascades;
-            foreach (var light in FindObjectsOfType<Light>(true))
+            foreach (var light in FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (light == null || light.type != LightType.Directional) continue;
                 light.shadows = profile.ShadowsOn ? LightShadows.Soft : LightShadows.None;
@@ -228,10 +228,10 @@ namespace TestCricket.Core
 
         static void ApplyPost(bool on)
         {
-            foreach (var vol in FindObjectsOfType<UnityEngine.Rendering.Volume>(true))
+            foreach (var vol in FindObjectsByType<UnityEngine.Rendering.Volume>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (vol != null) vol.enabled = on;
             // Also stop the camera paying for the post pass entirely on Low.
-            foreach (var cam in FindObjectsOfType<Camera>(true))
+            foreach (var cam in FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (cam == null) continue;
                 var urp = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
@@ -419,7 +419,7 @@ namespace TestCricket.Core
         public static PerfCounts ProfileCounts()
         {
             var counts = new PerfCounts();
-            var renderers = FindObjectsOfType<Renderer>(true);
+            var renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             counts.Renderers = renderers.Length;
             int scanned = 0;
             foreach (var r in renderers)
@@ -443,9 +443,9 @@ namespace TestCricket.Core
                 for (int sub = 0; sub < mesh.subMeshCount; sub++)
                     counts.TrianglesApprox += (long)mesh.GetIndexCount(sub) / 3;
             }
-            counts.Lights = FindObjectsOfType<Light>(true).Length;
-            counts.Canvases = FindObjectsOfType<Canvas>(true).Length;
-            counts.GameObjects = FindObjectsOfType<Transform>(true).Length;
+            counts.Lights = FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            counts.Canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
+            counts.GameObjects = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
             return counts;
         }
 

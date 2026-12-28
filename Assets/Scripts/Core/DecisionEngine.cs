@@ -31,6 +31,11 @@ namespace TestCricket.Core
         public static LbwResult Lbw(float pitchingX, float impactX, float impactY,
             float stumpX, float stumpY, bool shotOffered)
         {
+            // NaN anywhere except pitching (full toss) = no reliable
+            // tracking: never give it out on garbage coordinates.
+            if (float.IsNaN(impactX) || float.IsNaN(impactY)
+                || float.IsNaN(stumpX) || float.IsNaN(stumpY))
+                return new LbwResult { Out = false, Reason = "No reliable tracking" };
             if (!float.IsNaN(pitchingX) && pitchingX > LegStumpLine)
                 return new LbwResult { Out = false, Reason = "Pitching outside leg stump" };
             if (impactY > StumpHeight + 0.25f)
@@ -56,6 +61,7 @@ namespace TestCricket.Core
         public static bool RunOut(float throwArrival, float batterTimeToCrease,
             bool directHit, float collectTime = 0.28f)
         {
+            if (float.IsNaN(throwArrival) || float.IsNaN(batterTimeToCrease)) return false;
             float brokenAt = throwArrival + (directHit ? 0f : collectTime);
             return brokenAt < batterTimeToCrease;
         }
@@ -74,6 +80,7 @@ namespace TestCricket.Core
         /// stumped is possible off a wide.
         public static bool DismissalPossible(Dismissal how, ExtraType extra)
         {
+            if (how == Dismissal.None) return false;
             if (how == Dismissal.RunOut) return true;
             if (extra == ExtraType.NoBall) return false;
             if (extra == ExtraType.Wide) return how == Dismissal.Stumped;

@@ -73,6 +73,7 @@ namespace TestCricket.Core
             MatchOver = false; ResultText = ""; Winner = -1; IsTie = false;
             Day = 1; Session = 0; BallsToday = 0; TotalBalls = 0;
             BallAgeBalls = 0; NewBallTakenThisInnings = false;
+            OversLostToWeather = 0; // v3.2.0: was leaking across matches
             AddInnings(battingFirst);
         }
         InningsRecord AddInnings(int battingTeam)
@@ -379,17 +380,35 @@ namespace TestCricket.Core
         }
         public static TestMatch FromSave(MatchSaveData d)
         {
+            // v3.2.0 corrupt-save hardening: clamp every field to a sane
+            // range so a hand-edited/partial save resumes (or degrades)
+            // instead of crashing on the next ball.
+            if (d == null) d = new MatchSaveData();
             var m = new TestMatch
             {
-                Format = (MatchFormat)d.format, OversPerInnings = d.oversPerInnings,
-                BattingFirst = d.battingFirst, CurrentIndex = d.currentIndex,
+                Format = (MatchFormat)Mathf.Clamp(d.format, 0, 2),
+                OversPerInnings = d.format == (int)MatchFormat.Full ? 0
+                    : Mathf.Clamp(d.oversPerInnings, 5, 200),
+                BattingFirst = Mathf.Clamp(d.battingFirst, 0, 1),
                 FollowOnEnforced = d.followOnEnforced, MatchOver = d.matchOver,
-                ResultText = d.resultText ?? "", Winner = d.winner, IsTie = d.isTie,
-                Day = d.day, Session = d.session, BallsToday = d.ballsToday,
-                TotalBalls = d.totalBalls, BallAgeBalls = d.ballAgeBalls,
-                NewBallTakenThisInnings = d.newBallTaken, OversLostToWeather = d.oversLostToWeather
+                ResultText = d.resultText ?? "",
+                Winner = Mathf.Clamp(d.winner, -1, 1), IsTie = d.isTie,
+                Day = Mathf.Clamp(d.day, 1, 5), Session = Mathf.Clamp(d.session, 0, 2),
+                BallsToday = Mathf.Max(0, d.ballsToday),
+                TotalBalls = Mathf.Max(0, d.totalBalls),
+                BallAgeBalls = Mathf.Max(0, d.ballAgeBalls),
+                NewBallTakenThisInnings = d.newBallTaken,
+                OversLostToWeather = Mathf.Max(0, d.oversLostToWeather)
             };
-            foreach (var s in d.innings) m.Innings.Add(s.ToRecord(m.OversPerInnings));
+            if (d.innings != null)
+                foreach (var s in d.innings)
+                    if (s != null && m.Innings.Count < 4)
+                        m.Innings.Add(s.ToRecord(m.OversPerInnings));
+            if (m.Innings.Count == 0)
+                m.Innings.Add(new InningsRecord { BattingTeam = m.BattingFirst,
+                    Engine = new MatchEngine(m.OversPerInnings > 0 ? m.OversPerInnings : 0),
+                    Started = true });
+            m.CurrentIndex = Mathf.Clamp(d.currentIndex, 0, m.Innings.Count - 1);
             return m;
         }
     }
@@ -465,20 +484,29 @@ namespace TestCricket.Core
         {
             var e = new MatchEngine(oversPerInnings > 0 ? oversPerInnings : 100000);
             if (oversPerInnings == 0) e.MaxOvers = 0;
-            e.Score = score; e.Wickets = wickets; e.LegalBalls = legalBalls; e.Extras = extras;
+            e.Score = Math.Max(0, score); e.Wickets = Mathf.Clamp(wickets, 0, 10);
+            e.LegalBalls = Math.Max(0, legalBalls); e.Extras = Math.Max(0, extras);
             e.ExtrasWide = extrasWide; e.ExtrasNoBall = extrasNoBall;
             e.ExtrasBye = extrasBye; e.ExtrasLegBye = extrasLegBye;
-            e.Striker = striker; e.NonStriker = nonStriker; e.NextBatter = nextBatter;
-            e.CurrentBowler = currentBowler; e.Target = target;
+            e.Striker = Mathf.Clamp(striker, 0, 10);
+            e.NonStriker = Mathf.Clamp(nonStriker, 0, 10);
+            if (e.NonStriker == e.Striker) e.NonStriker = (e.Striker + 1) % 11;
+            e.NextBatter = Mathf.Clamp(nextBatter, 2, 11);
+            e.CurrentBowler = Mathf.Clamp(currentBowler, 0, 10);
+            e.Target = Math.Max(0, target);
             e.InningsOver = inningsOver; e.Declared = declared; e.ResultText = resultText ?? "";
-            for (int i = 0; i < 11 && i < batters.Length; i++)
+            for (int i = 0; i < 11; i++)
             {
-                var b = batters[i]; var card = e.Batters[i];
+                var b = batters != null && i < batters.Length && batters[i] != null
+                    ? batters[i] : new BatterSave();
+                var card = e.Batters[i];
                 card.Runs = b.runs; card.Balls = b.balls; card.Fours = b.fours; card.Sixes = b.sixes;
                 card.Out = b.outFlag; card.Batted = b.batted; card.HowOut = (Dismissal)b.howOut;
                 card.BowlerIndex = b.bowlerIndex; card.FielderIndex = b.fielderIndex;
                 card.DismissalText = b.dismissalText ?? "";
-                var w = bowlers[i]; var wc = e.Bowlers[i];
+                var w = bowlers != null && i < bowlers.Length && bowlers[i] != null
+                    ? bowlers[i] : new BowlerSave();
+                var wc = e.Bowlers[i];
                 wc.LegalBalls = w.legalBalls; wc.Maidens = w.maidens;
                 wc.RunsConceded = w.runsConceded; wc.Wickets = w.wickets; wc.OverRuns = w.overRuns;
                 if (catches != null && i < catches.Length) e.Catches[i] = catches[i];
@@ -552,6 +580,7 @@ namespace TestCricket.Core
             {
                 if (File.Exists(path)) File.Delete(path);
                 if (File.Exists(path + ".bak")) File.Delete(path + ".bak");
+                if (File.Exists(path + ".tmp")) File.Delete(path + ".tmp");
             }
             catch { }
         }

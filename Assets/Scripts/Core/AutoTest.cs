@@ -141,7 +141,7 @@ namespace TestCricket.Core
             // index (= creation/database order) so all 7 grounds are
             // covered whatever their ids are.
             var stadiumCards = new System.Collections.Generic.List<Button>();
-            foreach (var b in Object.FindObjectsOfType<Button>(true))
+            foreach (var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (b.gameObject.name.StartsWith("StadiumCard_")) stadiumCards.Add(b);
             stadiumCards.Sort((a, b) =>
                 a.transform.GetSiblingIndex().CompareTo(b.transform.GetSiblingIndex()));
@@ -253,7 +253,7 @@ namespace TestCricket.Core
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Shot(dir, "autotest-stats.png");
             Button back = null;
-            foreach (var b in Object.FindObjectsOfType<Button>(true))
+            foreach (var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (b.gameObject.name.Contains("BACK") && b.gameObject.activeInHierarchy) { back = b; break; }
             Debug.Log("TC_AUTOTEST statsBack=" + (back != null));
             if (back != null) back.onClick.Invoke();
@@ -271,7 +271,7 @@ namespace TestCricket.Core
             yield return new WaitForSecondsRealtime(0.6f);
             yield return Shot(dir, "autotest-commentary.png");
             Button back2 = null;
-            foreach (var b in Object.FindObjectsOfType<Button>(true))
+            foreach (var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (b.gameObject.name.Contains("BACK") && b.gameObject.activeInHierarchy) { back2 = b; break; }
             if (back2 != null) back2.onClick.Invoke();
             yield return new WaitForSecondsRealtime(0.4f);
@@ -387,7 +387,7 @@ namespace TestCricket.Core
         static Button FindActiveButton(string label)
         {
             Button contains = null;
-            foreach (var b in Object.FindObjectsOfType<Button>(true))
+            foreach (var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (!b.gameObject.activeInHierarchy) continue;
                 if (b.gameObject.name == "Btn_" + label) return b;
@@ -484,7 +484,7 @@ namespace TestCricket.Core
         static Button FindButton(string name)
         {
             Button fallback = null;
-            foreach (var b in Object.FindObjectsOfType<Button>(true))
+            foreach (var b in Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (b.gameObject.name == "Btn_" + name && b.gameObject.activeInHierarchy) return b;
                 if (fallback == null && b.gameObject.name.Contains(name)) fallback = b;
@@ -493,17 +493,17 @@ namespace TestCricket.Core
         }
         static void Diagnose(string stage)
         {
-            Canvas canvas = null; foreach (var c in Object.FindObjectsOfType<Canvas>(true)) if (c.GetComponent<CanvasScaler>() != null) { canvas = c; break; }
+            Canvas canvas = null; foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (c.GetComponent<CanvasScaler>() != null) { canvas = c; break; }
             var es = EventSystem.current;
             var module = es != null ? es.currentInputModule : null;
-            var texts = Object.FindObjectsOfType<Text>(true);
+            var texts = Object.FindObjectsByType<Text>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int visibleTexts = 0; string fontName = "none";
             foreach (var t in texts)
             {
                 if (t.gameObject.activeInHierarchy && !string.IsNullOrEmpty(t.text)) visibleTexts++;
                 if (t.font != null) fontName = t.font.name;
             }
-            var images = Object.FindObjectsOfType<Image>(true);
+            var images = Object.FindObjectsByType<Image>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             int visibleImages = 0;
             foreach (var im in images) if (im.gameObject.activeInHierarchy) visibleImages++;
             Debug.Log("TC_DIAG stage=" + stage
@@ -516,7 +516,7 @@ namespace TestCricket.Core
                 + " urpLit=" + (Shader.Find("Universal Render Pipeline/Lit") != null)
                 + " font=" + fontName
                 + " visibleTexts=" + visibleTexts + " visibleImages=" + visibleImages
-                + " buttons=" + Object.FindObjectsOfType<Button>(true).Length);
+                + " buttons=" + Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length);
         }
     }
     /// Separate host so GameController.StopAllCoroutines() cannot kill the test.

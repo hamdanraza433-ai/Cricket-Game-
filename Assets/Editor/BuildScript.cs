@@ -68,9 +68,9 @@ namespace TestCricket.Editor
         /// can return a modal instead of the root and screenshots lose all UI.
         static Canvas RootCanvas()
         {
-            foreach (var c in Object.FindObjectsOfType<Canvas>(true))
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (c.GetComponent<UnityEngine.UI.CanvasScaler>() != null) return c;
-            return Object.FindObjectOfType<Canvas>(true);
+            return Object.FindAnyObjectByType<Canvas>(FindObjectsInactive.Include);
         }
         public static void GenerateScene()
         {
@@ -88,9 +88,9 @@ namespace TestCricket.Editor
         {
             PlayerSettings.companyName = "TestCricket";
             PlayerSettings.productName = "Test Cricket";
-            PlayerSettings.bundleVersion = "3.1.0";
+            PlayerSettings.bundleVersion = "3.2.0";
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.testcricket.game");
-            PlayerSettings.Android.bundleVersionCode = 31;
+            PlayerSettings.Android.bundleVersionCode = 32;
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
@@ -1182,6 +1182,332 @@ namespace TestCricket.Editor
                 Debug.Log("V310_SOAK balls=" + balls + " innings=" + soak.Innings.Count
                     + " result=" + soak.ResultText);
             }
+            // ---- v3.2.0 checks ----
+            {
+                // B1: weather overs must not leak into the next match.
+                var tmW = new TestMatch(); tmW.Start(MatchFormat.Quick, 20, 0);
+                tmW.LoseOversToWeather(7);
+                tmW.Start(MatchFormat.Quick, 20, 1);
+                Check("v320 weather overs reset on new match", tmW.OversLostToWeather == 0);
+                // B2: corrupt saves resume clamped, never crash.
+                var corrupt = new MatchSaveData { format = 99, oversPerInnings = -5,
+                    battingFirst = 7, currentIndex = 9, winner = 42, day = 99,
+                    session = -3, totalBalls = -100,
+                    innings = new[] { new InningsSaveData { battingTeam = 0,
+                        score = -50, wickets = 99, striker = 99, nonStriker = 99,
+                        nextBatter = 99, currentBowler = -4, batters = null,
+                        bowlers = null, catches = null } } };
+                var resumed = TestMatch.FromSave(corrupt);
+                Check("v320 corrupt save clamped", resumed.CurrentIndex == 0
+                    && resumed.Day == 5 && resumed.Session == 0 && resumed.Winner == 1
+                    && resumed.Engine.Score == 0 && resumed.Engine.Wickets == 10
+                    && resumed.Engine.Striker >= 0 && resumed.Engine.Striker <= 10
+                    && resumed.Engine.Striker != resumed.Engine.NonStriker
+                    && resumed.Engine.CurrentBowler >= 0 && resumed.Engine.CurrentBowler <= 10);
+                var emptySave = TestMatch.FromSave(new MatchSaveData { innings = null });
+                Check("v320 empty save yields playable innings",
+                    emptySave.Engine != null && emptySave.Innings.Count == 1);
+                Check("v320 null save tolerated", TestMatch.FromSave(null).Engine != null);
+                // B3/B4 engine guards.
+                var eg = new MatchEngine(20);
+                eg.ApplyBall(null);
+                eg.ApplyBall(new BallOutcome { Runs = -4, Symbol = "0" });
+                Check("v320 null/negative outcome cannot corrupt score", eg.Score == 0);
+                var eg2 = new MatchEngine(20);
+                for (int i = 0; i < 60; i++)
+                    eg2.ApplyBall(new BallOutcome { Extra = ExtraType.Wide, Runs = 0, Symbol = "wd" });
+                Check("v320 ThisOver capped under endless wides",
+                    eg2.ThisOver.Count <= 32 && eg2.Score == 60 && eg2.LegalBalls == 0);
+            }
+            {
+                // B3: NaN / invalid-input guards.
+                Check("v320 LBW NaN tracking never out",
+                    !DecisionEngine.Lbw(0f, float.NaN, 0.4f, 0f, 0.4f, true).Out
+                    && !DecisionEngine.Lbw(0f, 0f, 0.4f, float.NaN, 0.4f, true).Out);
+                Check("v320 LBW full toss still out",
+                    DecisionEngine.Lbw(float.NaN, 0f, 0.4f, 0f, 0.4f, true).Out);
+                Check("v320 no dismissal type is never possible",
+                    !DecisionEngine.DismissalPossible(Dismissal.None, ExtraType.None));
+                Check("v320 run-out NaN timing safe",
+                    !DecisionEngine.RunOut(float.NaN, 1f, true));
+                var drsNaN = DrsEngine.ReviewLbw(0f, float.NaN, 0.4f, 0f, 0.4f, true, true);
+                Check("v320 DRS no tracking = umpire's call, review kept",
+                    drsNaN.Verdict == DrsVerdict.UmpiresCall && drsNaN.FinalOut
+                    && drsNaN.ReviewRetained);
+                var bpNaN = new TestCricket.Gameplay.BallPhysics();
+                bpNaN.Launch(new Vector3(0, 2, -10),
+                    new Vector3(float.NaN, 0, 30), 0f, 0f);
+                Check("v320 ball NaN launch deactivates", !bpNaN.Active);
+                var bpDt = new TestCricket.Gameplay.BallPhysics();
+                bpDt.Launch(new Vector3(0, 2.2f, -10), new Vector3(0, 1f, 30f), 0f, 0f);
+                bpDt.Step(float.NaN); bpDt.Step(-1f); bpDt.Step(5f);
+                Check("v320 ball bad dt clamped, still finite",
+                    !float.IsNaN(bpDt.Pos.x + bpDt.Pos.y + bpDt.Pos.z));
+                var solved = TestCricket.Gameplay.BallPhysics.SolveToBounce(
+                    new Vector3(0, 2.2f, -10), new Vector3(0, 0, 6), 0f);
+                Check("v320 solve-to-bounce zero speed finite",
+                    !float.IsNaN(solved.x + solved.y + solved.z)
+                    && !float.IsInfinity(solved.y));
+                Check("v320 depth probabilities NaN-safe",
+                    !float.IsNaN(GameplayDepth.CatchChance(80, float.NaN, false))
+                    && !float.IsNaN(GameplayDepth.EdgeChance(float.NaN, 140f, false, 80)));
+            }
+            {
+                // ---- v3.2.0 soak depth: multi-seed full-match sims ----
+                // Deterministic LCG outcome stream; drives the real
+                // TestMatch state machine incl. AI declaration, follow-on
+                // choice, new ball and time expiry, like GameController.
+                TestMatch SimMatch(MatchFormat fmt, int overs, uint seed,
+                    bool enforceFollowOn, out int balls, out int newBalls)
+                {
+                    var m = new TestMatch(); m.Start(fmt, overs, (int)(seed % 2));
+                    uint st = seed * 2654435761u + 97u;
+                    balls = 0; newBalls = 0;
+                    var dismissals = new[] { Dismissal.Bowled, Dismissal.Caught,
+                        Dismissal.LBW, Dismissal.Caught, Dismissal.RunOut,
+                        Dismissal.Stumped, Dismissal.HitWicket };
+                    while (!m.MatchOver && balls < 40000)
+                    {
+                        if (m.Engine.InningsOver)
+                        {
+                            var nxt = m.AfterInnings();
+                            if (nxt == NextAction.MatchOver) break;
+                            m.StartNextInnings(nxt == NextAction.FollowOnChoice
+                                && enforceFollowOn);
+                            continue;
+                        }
+                        if (m.TimeExpired) { m.ForceTimeExpiry(); break; }
+                        if (m.NewBallAvailable) { m.TakeNewBall(); newBalls++; }
+                        st = st * 1664525u + 1013904223u;
+                        int r = (int)((st >> 16) % 1000);
+                        BallOutcome o;
+                        if (r < 35) o = new BallOutcome { Wicket = true,
+                            HowOut = dismissals[(int)(st >> 8) % dismissals.Length],
+                            FielderIndex = 3, Symbol = "W" };
+                        else if (r < 45) o = new BallOutcome { Extra = ExtraType.Wide, Symbol = "wd" };
+                        else if (r < 52) o = new BallOutcome { Extra = ExtraType.NoBall, Runs = 1, Symbol = "nb" };
+                        else if (r < 62) o = new BallOutcome { Extra = ExtraType.Bye, Runs = 1, Symbol = "b" };
+                        else if (r < 500) o = new BallOutcome { Runs = 0, Symbol = "0" };
+                        else if (r < 800) o = new BallOutcome { Runs = 1, Symbol = "1" };
+                        else if (r < 880) o = new BallOutcome { Runs = 2, Symbol = "2" };
+                        else if (r < 960) o = new BallOutcome { Runs = 4, BoundaryFour = true, Symbol = "4" };
+                        else if (r < 985) o = new BallOutcome { Runs = 3, Symbol = "3" };
+                        else o = new BallOutcome { Runs = 6, BoundarySix = true, Symbol = "6" };
+                        bool legal = o.Extra != ExtraType.Wide && o.Extra != ExtraType.NoBall;
+                        m.Engine.ApplyBall(o);
+                        if (legal) m.RegisterLegalBall();
+                        balls++;
+                        if (legal && m.Engine.LegalBalls % 6 == 0
+                            && !m.Engine.InningsOver && m.AiShouldDeclare())
+                            m.Engine.Declare();
+                    }
+                    return m;
+                }
+                bool SimSane(TestMatch m)
+                {
+                    if (!m.MatchOver || m.ResultText.Length == 0) return false;
+                    if (m.Innings.Count > 4) return false;
+                    foreach (var rec in m.Innings)
+                    {
+                        var e = rec.Engine;
+                        int batRuns = 0;
+                        for (int i = 0; i < 11; i++) batRuns += e.Batters[i].Runs;
+                        if (batRuns + e.Extras != e.Score) return false;
+                        if (e.Wickets > 10 || e.ThisOver.Count > 32) return false;
+                        if (e.FallOfWickets.Count != e.Wickets) return false;
+                    }
+                    int t0 = m.TeamTotal(0), t1 = m.TeamTotal(1);
+                    if (m.Winner == 0 && t0 <= t1) return false;
+                    if (m.Winner == 1 && t1 <= t0) return false;
+                    if (m.IsTie && t0 != t1) return false;
+                    return true;
+                }
+                int fullOk = 0, fullNewBalls = 0, fullBalls = 0;
+                for (uint seed = 1; seed <= 8; seed++)
+                {
+                    var m = SimMatch(MatchFormat.Full, 0, seed, seed % 2 == 0,
+                        out int b, out int nb);
+                    if (SimSane(m)) fullOk++;
+                    fullBalls += b; fullNewBalls += nb;
+                }
+                Check("v320 soak 8 Full Tests (follow-on both ways) sane", fullOk == 8);
+                // Sim innings end ~42ov, before the 80-over new ball, so
+                // exercise it with a long defensive innings instead.
+                var longInn = new TestMatch(); longInn.Start(MatchFormat.Full, 0, 0);
+                int longNewBalls = 0;
+                for (int i = 0; i < 100 * 6 && !longInn.Engine.InningsOver; i++)
+                {
+                    if (longInn.NewBallAvailable) { longInn.TakeNewBall(); longNewBalls++; }
+                    longInn.Engine.ApplyBall(new BallOutcome { Runs = i % 3 == 0 ? 1 : 0, Symbol = "0" });
+                    longInn.RegisterLegalBall();
+                }
+                Check("v320 new ball taken in 100-over innings",
+                    longNewBalls == 1 && longInn.Engine.LegalBalls == 600);
+                Debug.Log("V320_SOAK fullBalls=" + fullBalls + " newBalls=" + fullNewBalls);
+                int quickOk = 0;
+                for (uint seed = 11; seed <= 18; seed++)
+                    if (SimSane(SimMatch(MatchFormat.Quick, 20, seed, true, out _, out _))) quickOk++;
+                Check("v320 soak 8 Quick Tests sane", quickOk == 8);
+                int customOk = 0;
+                for (uint seed = 21; seed <= 24; seed++)
+                    if (SimSane(SimMatch(MatchFormat.Custom, 10, seed, false, out _, out _))) customOk++;
+                Check("v320 soak 4 Custom Tests sane", customOk == 4);
+            }
+            {
+                // Exact edge results via scripted innings.
+                // Tie: level totals, 4th innings all out.
+                var tie = new TestMatch(); tie.Start(MatchFormat.Quick, 20, 0);
+                ScoreRuns(tie.Engine, 100); AllOut(tie.Engine); tie.AfterInnings();
+                tie.StartNextInnings(false);
+                ScoreRuns(tie.Engine, 100); AllOut(tie.Engine); tie.AfterInnings();
+                tie.StartNextInnings(false);
+                ScoreRuns(tie.Engine, 50); AllOut(tie.Engine); tie.AfterInnings();
+                tie.StartNextInnings(false);
+                ScoreRuns(tie.Engine, 50); AllOut(tie.Engine);
+                Check("v320 tie when scores level all out",
+                    tie.AfterInnings() == NextAction.MatchOver && tie.IsTie && tie.Winner == -1);
+                // Innings win: follow-on side still behind after batting twice.
+                var iw = new TestMatch(); iw.Start(MatchFormat.Quick, 20, 0);
+                ScoreRuns(iw.Engine, 300); iw.Engine.Declare(); iw.AfterInnings();
+                iw.StartNextInnings(false);
+                ScoreRuns(iw.Engine, 100); AllOut(iw.Engine);
+                Check("v320 follow-on offered at lead 200", iw.AfterInnings() == NextAction.FollowOnChoice);
+                iw.StartNextInnings(true);
+                ScoreRuns(iw.Engine, 120); AllOut(iw.Engine);
+                Check("v320 innings win margin exact",
+                    iw.AfterInnings() == NextAction.MatchOver && iw.Winner == 0
+                    && iw.ResultText.Contains("innings and 80 runs"));
+                // Follow-on declined: batting-first side bats third.
+                var fd = new TestMatch(); fd.Start(MatchFormat.Quick, 20, 0);
+                ScoreRuns(fd.Engine, 300); fd.Engine.Declare(); fd.AfterInnings();
+                fd.StartNextInnings(false);
+                ScoreRuns(fd.Engine, 100); AllOut(fd.Engine); fd.AfterInnings();
+                fd.StartNextInnings(false);
+                Check("v320 follow-on declined, leader bats third",
+                    !fd.FollowOnEnforced && fd.BattingTeam == 0 && fd.InningsNumber == 3);
+                // Declaration sets exact chase target; win by wickets.
+                ScoreRuns(fd.Engine, 100); fd.Engine.Declare(); fd.AfterInnings();
+                fd.StartNextInnings(false);
+                Check("v320 declaration target exact", fd.Engine.Target == 301);
+                ScoreRuns(fd.Engine, 301);
+                Check("v320 chase ends on target, wickets margin",
+                    fd.Engine.InningsOver
+                    && fd.AfterInnings() == NextAction.MatchOver
+                    && fd.Winner == 1 && fd.ResultText.Contains("10 wickets"));
+                // Rain exhausts the match: draw, sessions roll forward.
+                var rain = new TestMatch(); rain.Start(MatchFormat.Full, 0, 0);
+                bool expired = rain.LoseOversToWeather(500);
+                rain.ForceTimeExpiry();
+                Check("v320 rain washout is a draw",
+                    expired && rain.MatchOver && rain.Winner == -1 && !rain.IsTie
+                    && rain.OversLostToWeather == 500);
+                // Session sequence across a Full day: lunch, tea, stumps.
+                var sess = new TestMatch(); sess.Start(MatchFormat.Full, 0, 0);
+                BreakKind at30 = BreakKind.None, at60 = BreakKind.None, at90 = BreakKind.None;
+                for (int i = 1; i <= 90 * 6; i++)
+                {
+                    var brk = sess.RegisterLegalBall();
+                    if (i == 30 * 6) at30 = brk;
+                    if (i == 60 * 6) at60 = brk;
+                    if (i == 90 * 6) at90 = brk;
+                }
+                Check("v320 session breaks lunch/tea/stumps + day rolls",
+                    at30 == BreakKind.Lunch && at60 == BreakKind.Tea
+                    && at90 == BreakKind.Stumps && sess.Day == 2 && sess.Session == 0);
+                // New-ball window (Quick 20ov: available at 15 overs).
+                var nb2 = new TestMatch(); nb2.Start(MatchFormat.Quick, 20, 0);
+                for (int i = 0; i < 14 * 6; i++) nb2.RegisterLegalBall();
+                bool earlyAvail = nb2.NewBallAvailable;
+                for (int i = 0; i < 6; i++) nb2.RegisterLegalBall();
+                bool avail = nb2.NewBallAvailable;
+                nb2.TakeNewBall();
+                Check("v320 new ball availability window + take resets",
+                    !earlyAvail && avail && !nb2.NewBallAvailable && nb2.BallAgeBalls == 0);
+                // Tail batting: 9/10/11 partnership then last wicket.
+                var tail = new MatchEngine(0);
+                for (int i = 0; i < 8; i++)
+                    tail.ApplyBall(new BallOutcome { Wicket = true, HowOut = Dismissal.Bowled, Symbol = "W" });
+                Check("v320 tail at crease 9-down pair", tail.Wickets == 8
+                    && System.Math.Max(tail.Striker, tail.NonStriker) >= 8);
+                ScoreRuns(tail, 37);
+                tail.ApplyBall(new BallOutcome { Wicket = true, HowOut = Dismissal.Caught, FielderIndex = 5, Symbol = "W" });
+                ScoreRuns(tail, 11);
+                tail.ApplyBall(new BallOutcome { Wicket = true, HowOut = Dismissal.Bowled, Symbol = "W" });
+                Check("v320 last-wicket stand then all out",
+                    tail.InningsOver && tail.Wickets == 10 && tail.Score == 48
+                    && tail.FallOfWickets.Count == 10);
+            }
+            {
+                // Save mid-over, resume, continue both copies with the
+                // same outcomes: states must stay identical.
+                var orig = new TestMatch(); orig.Start(MatchFormat.Quick, 20, 0);
+                uint st = 424242u;
+                BallOutcome NextOutcome()
+                {
+                    st = st * 1664525u + 1013904223u;
+                    int r = (int)(st >> 24) % 100;
+                    if (r < 8) return new BallOutcome { Wicket = true, HowOut = Dismissal.Caught, FielderIndex = 2, Symbol = "W" };
+                    if (r < 55) return new BallOutcome { Runs = 0, Symbol = "0" };
+                    if (r < 85) return new BallOutcome { Runs = 1, Symbol = "1" };
+                    return new BallOutcome { Runs = 4, BoundaryFour = true, Symbol = "4" };
+                }
+                for (int i = 0; i < 137 && !orig.Engine.InningsOver; i++)
+                { orig.Engine.ApplyBall(NextOutcome()); orig.RegisterLegalBall(); }
+                string path = System.IO.Path.Combine(
+                    System.IO.Path.GetTempPath(), "tc_v320_resume.json");
+                SaveManager.Save(orig.ToSave(2, 1), path);
+                var loadedSave = SaveManager.Load(path);
+                var resumed = loadedSave != null ? TestMatch.FromSave(loadedSave) : null;
+                bool sameAtSave = resumed != null
+                    && resumed.Engine.Score == orig.Engine.Score
+                    && resumed.Engine.Wickets == orig.Engine.Wickets
+                    && resumed.Engine.Striker == orig.Engine.Striker
+                    && resumed.TotalBalls == orig.TotalBalls;
+                uint savedState = st;
+                for (int i = 0; i < 200 && !orig.Engine.InningsOver; i++)
+                { orig.Engine.ApplyBall(NextOutcome()); orig.RegisterLegalBall(); }
+                st = savedState;
+                if (resumed != null)
+                    for (int i = 0; i < 200 && !resumed.Engine.InningsOver; i++)
+                    { resumed.Engine.ApplyBall(NextOutcome()); resumed.RegisterLegalBall(); }
+                Check("v320 save-resume mid-over equivalence", sameAtSave
+                    && resumed.Engine.Score == orig.Engine.Score
+                    && resumed.Engine.Wickets == orig.Engine.Wickets
+                    && resumed.Engine.Striker == orig.Engine.Striker
+                    && resumed.Engine.NonStriker == orig.Engine.NonStriker
+                    && resumed.TotalBalls == orig.TotalBalls);
+                SaveManager.Delete(path);
+                Check("v320 save delete removes tmp too",
+                    !System.IO.File.Exists(path + ".tmp"));
+            }
+            {
+                // DRS retained/lost matrix + AI captaincy boundaries.
+                var clearOut = DrsEngine.ReviewLbw(0f, 0f, 0.4f, 0f, 0.4f, true, true);
+                var overturn = DrsEngine.ReviewLbw(0f, 0f, 0.4f, 0.45f, 0.4f, true, true);
+                var marginalOut = DrsEngine.ReviewLbw(0f, 0f, 0.4f, 0.13f, 0.4f, true, true);
+                var marginalNot = DrsEngine.ReviewLbw(0f, 0f, 0.4f, 0.13f, 0.4f, true, false);
+                Check("v320 DRS LBW retained/lost matrix",
+                    clearOut.FinalOut && !clearOut.ReviewRetained
+                    && !overturn.FinalOut && overturn.ReviewRetained
+                    && marginalOut.Verdict == DrsVerdict.UmpiresCall && marginalOut.FinalOut
+                    && marginalOut.ReviewRetained
+                    && marginalNot.Verdict == DrsVerdict.UmpiresCall && !marginalNot.FinalOut
+                    && marginalNot.ReviewRetained);
+                var edgeUpheld = DrsEngine.ReviewEdge(0.9f, true);
+                var edgeOver = DrsEngine.ReviewEdge(0.05f, true);
+                var edgeMarg = DrsEngine.ReviewEdge(0.4f, false);
+                Check("v320 DRS edge retained/lost matrix",
+                    edgeUpheld.FinalOut && !edgeUpheld.ReviewRetained
+                    && !edgeOver.FinalOut && edgeOver.ReviewRetained
+                    && edgeMarg.Verdict == DrsVerdict.UmpiresCall && edgeMarg.ReviewRetained);
+                var ai = new TestMatch(); ai.Start(MatchFormat.Full, 0, 0);
+                ScoreRuns(ai.Engine, 300); ai.Engine.Declare(); ai.AfterInnings();
+                ai.StartNextInnings(false);
+                ScoreRuns(ai.Engine, 90); AllOut(ai.Engine);
+                Check("v320 AI follow-on: fresh bowlers enforce, tired decline",
+                    ai.AiEnforceFollowOn(0.1f, 0.2f) && !ai.AiEnforceFollowOn(0.9f, 0.2f));
+            }
+            // V320_MORE_TESTS
             Debug.Log("SELFTEST_RESULT pass=" + pass + " fail=" + fail);
             if (fail > 0) EditorApplication.Exit(1);
         }
@@ -1238,7 +1564,7 @@ namespace TestCricket.Editor
             // Wide establishing shot, no UI
             Shot("v012-stadium-wide.png", new Vector3(-56f, 34f, -60f), new Vector3(0, 3f, 0), false);
             // Start a match via the real button, then HUD shot
-            foreach (var b in Object.FindObjectsOfType<UnityEngine.UI.Button>(true))
+            foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (b.gameObject.name.Contains("QUICK TEST MATCH")) { b.onClick.Invoke(); break; }
             Shot("v012-hud.png", new Vector3(0f, 6.8f, -26f), new Vector3(0, 1.2f, 5f), true);
             Shot("v012-broadcast.png", new Vector3(0f, 6.8f, -26f), new Vector3(0, 1.2f, 5f), false);
@@ -1281,7 +1607,7 @@ namespace TestCricket.Editor
             {
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1351,7 +1677,7 @@ namespace TestCricket.Editor
             {
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1395,7 +1721,7 @@ namespace TestCricket.Editor
             // camera at a tour-like stand view with the tour UI visible.
             if (canvas != null) canvas.gameObject.SetActive(true);
             UnityEngine.UI.Button tourBtn = null;
-            foreach (var b in Object.FindObjectsOfType<UnityEngine.UI.Button>(true))
+            foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (!b.gameObject.name.Contains("STADIUM TOUR")) continue;
                 if (b.gameObject.activeInHierarchy) { tourBtn = b; break; }
@@ -1448,7 +1774,7 @@ namespace TestCricket.Editor
             {
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1492,7 +1818,7 @@ namespace TestCricket.Editor
             // camera at a tour-like stand view with the tour UI visible.
             if (canvas != null) canvas.gameObject.SetActive(true);
             UnityEngine.UI.Button tourBtn = null;
-            foreach (var b in Object.FindObjectsOfType<UnityEngine.UI.Button>(true))
+            foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (!b.gameObject.name.Contains("STADIUM TOUR")) continue;
                 if (b.gameObject.activeInHierarchy) { tourBtn = b; break; }
@@ -1552,7 +1878,7 @@ namespace TestCricket.Editor
             {
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1647,7 +1973,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1726,7 +2052,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1816,7 +2142,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1890,7 +2216,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -1969,7 +2295,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -2051,7 +2377,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -2068,7 +2394,7 @@ namespace TestCricket.Editor
             ctrl.DebugSetupPhase5Screenshot("broadcast");
             Shot("v300-warmup.png", new Vector3(42f, 20f, -46f), new Vector3(0, 2f, 0), 42f, false);
             int skinned = 0; long skinnedTris = 0;
-            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+            foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (rig.SkinnedActive) { skinned++; skinnedTris += rig.SkinnedTris; }
             Debug.Log("V300_SKINNED rigs=" + skinned + " tris=" + skinnedTris);
             ctrl.DebugSetupPhase5Screenshot("batter");
@@ -2129,7 +2455,7 @@ namespace TestCricket.Editor
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.fieldOfView = fov;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 { rig.SetDetailVisible(true); rig.SnapPose(); }
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -2146,7 +2472,7 @@ namespace TestCricket.Editor
             ctrl.DebugSetupPhase5Screenshot("broadcast");
             Shot("v310-warmup.png", new Vector3(42f, 20f, -46f), new Vector3(0, 2f, 0), 42f, false);
             int skinned = 0; long skinnedTris = 0;
-            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+            foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (rig.SkinnedActive) { skinned++; skinnedTris += rig.SkinnedTris; }
             Debug.Log("V310_SKINNED rigs=" + skinned + " tris=" + skinnedTris);
             ctrl.DebugSetupPhase5Screenshot("batter");
@@ -2173,6 +2499,85 @@ namespace TestCricket.Editor
             ctrl.DebugSetEveningForScreenshot(-1f);
             TestCricket.Presentation.VolumetricLighting.SetSession(0f);
             Debug.Log("V310_SCREENSHOTS_DONE");
+        }
+
+        public static void ScreenshotsV320()
+        {
+            GenerateScene();
+            var go = GameObject.Find("GameController");
+            var ctrl = go.GetComponent<GameController>();
+            typeof(GameController).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                .Invoke(ctrl, null);
+            var ui = go.GetComponent<TestCricket.UI.UIManager>();
+            if (ui != null)
+                typeof(TestCricket.UI.UIManager).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(ui, null);
+            Directory.CreateDirectory("../test-cricket/docs/screenshots");
+            var cam = Camera.main;
+            if (cam == null) { Debug.LogError("No camera"); EditorApplication.Exit(1); return; }
+            var canvas = RootCanvas();
+            Screen.SetResolution(1920, 1080, false);
+            cam.aspect = 1920f / 1080f;
+            if (canvas != null)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = cam; canvas.planeDistance = 1f;
+                var scaler = canvas.GetComponent<UnityEngine.UI.CanvasScaler>();
+                if (scaler != null)
+                {
+                    scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+                    scaler.scaleFactor = 480f / 1080f;
+                }
+            }
+            TestCricket.Presentation.GraphicsConfig.ApplyTier(2); // High for shots
+            void Shot(string name, Vector3 pos, Vector3 look, float fov, bool showUi)
+            {
+                if (canvas != null) canvas.gameObject.SetActive(showUi);
+                cam.fieldOfView = fov;
+                cam.transform.position = pos; cam.transform.LookAt(look);
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                { rig.SetDetailVisible(true); rig.SnapPose(); }
+                Canvas.ForceUpdateCanvases();
+                var rt = new RenderTexture(1920, 1080, 24);
+                cam.targetTexture = rt; cam.Render();
+                RenderTexture.active = rt;
+                var tex = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); tex.Apply();
+                File.WriteAllBytes("../test-cricket/docs/screenshots/" + name, tex.EncodeToPNG());
+                cam.targetTexture = null; RenderTexture.active = null;
+                Object.DestroyImmediate(tex); Object.DestroyImmediate(rt);
+                Debug.Log("SCREENSHOT " + name);
+            }
+            if (ui != null) ui.HideSplash();
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v320-warmup.png", new Vector3(42f, 20f, -46f), new Vector3(0, 2f, 0), 42f, false);
+            int skinned = 0; long skinnedTris = 0;
+            foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (rig.SkinnedActive) { skinned++; skinnedTris += rig.SkinnedTris; }
+            Debug.Log("V320_SKINNED rigs=" + skinned + " tris=" + skinnedTris);
+            ctrl.DebugSetupPhase5Screenshot("batter");
+            Shot("v320-player-closeup.png", new Vector3(2.2f, 1.7f, 5.6f), new Vector3(0.4f, 1.05f, 8.9f), 36f, false);
+            Shot("v320-batting.png", new Vector3(4.6f, 2.0f, 2.6f), new Vector3(0.2f, 1.0f, 8.8f), 34f, false);
+            Shot("v320-helmet-gloves.png", new Vector3(1.15f, 1.55f, 6.4f), new Vector3(0.25f, 1.15f, 8.9f), 30f, false);
+            ctrl.DebugSetupPhase5Screenshot("bowler");
+            Shot("v320-bowling.png", new Vector3(3.8f, 2.1f, -14.8f), new Vector3(0.3f, 1.2f, -10.8f), 34f, false);
+            ctrl.DebugSetupPhase5Screenshot("keeper");
+            Shot("v320-keeper.png", new Vector3(3.4f, 1.8f, 15.8f), new Vector3(0f, 0.8f, 12.2f), 36f, false);
+            ctrl.DebugSetupPhase5Screenshot("broadcast");
+            Shot("v320-stadium-day.png", new Vector3(46f, 22f, -50f), new Vector3(0, 2f, 4f), 42f, false);
+            if (ui != null)
+            {
+                ui.ScoreText.text = "EMR  187/3   (64.2 ov)";
+                ui.DetailText.text = "Vale 82* (141)   Mercer 41 (88)   RR 2.91";
+                ui.OverText.text = "1  \u2022  4  \u2022  2  wd";
+                ui.ContextText.text = "EMR lead by 112  \u2022  Day 2, Session 2  \u2022  Inn 2";
+            }
+            Shot("v320-broadcast.png", new Vector3(0f, 12f, -31.5f), new Vector3(0f, 1f, 8f), 25.5f, true);
+            ctrl.DebugSetEveningForScreenshot(1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(1f);
+            Shot("v320-evening.png", new Vector3(42f, 16f, -48f), new Vector3(0f, 4f, 6f), 42f, false);
+            ctrl.DebugSetEveningForScreenshot(-1f);
+            TestCricket.Presentation.VolumetricLighting.SetSession(0f);
+            Debug.Log("V320_SCREENSHOTS_DONE");
         }
 
         /// v2.1.0 headless perf profile: renderer/triangle census in a
@@ -2203,7 +2608,7 @@ namespace TestCricket.Editor
             TestCricket.Presentation.GraphicsConfig.ApplyTier(1); // Medium
             var counts = TestCricket.Core.QualityManager.ProfileCounts();
             int rigs = 0, rigRenderers = 0, rigActive = 0;
-            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+            foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 rigs++; rigRenderers += rig.RendererCount;
                 foreach (var r in rig.GetComponentsInChildren<MeshRenderer>(true))
@@ -2215,7 +2620,7 @@ namespace TestCricket.Editor
                 + " instanced=" + TestCricket.Presentation.InstancedEnvironment.LastInstanceCount
                 + " instancedDrawCalls=" + TestCricket.Presentation.InstancedEnvironment.LastDrawCalls);
             long exactTris = 0; int exactRenderers = 0;
-            foreach (var mf in Object.FindObjectsOfType<MeshFilter>(true))
+            foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (mf.sharedMesh == null) continue;
                 exactRenderers++;
@@ -2225,11 +2630,11 @@ namespace TestCricket.Editor
             Debug.Log("PERF_PROFILE exact meshFilters=" + exactRenderers + " triangles=" + exactTris);
             // Simulate Medium detail LOD from the broadcast camera.
             var camPos = new Vector3(0f, 12f, -31.5f);
-            foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+            foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 rig.SetDetailVisible(Vector3.Distance(camPos, rig.transform.position)
                     < TestCricket.Presentation.GraphicsConfig.ForTier(1).PlayerDetailDistance);
             int activeMedium = 0;
-            foreach (var r in Object.FindObjectsOfType<MeshRenderer>(true))
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (r.gameObject.activeInHierarchy && r.enabled) activeMedium++;
             Debug.Log("PERF_PROFILE activeRenderersMediumBroadcast=" + activeMedium);
             Debug.Log("PERF_PROFILE_DONE");
@@ -2256,7 +2661,7 @@ namespace TestCricket.Editor
             foreach (var t in Resources.FindObjectsOfTypeAll<Texture2D>())
             { texBytes += (long)t.width * t.height * 4 * 4 / 3; texCount++; }
             var mats = new System.Collections.Generic.HashSet<Material>();
-            foreach (var r in Object.FindObjectsOfType<Renderer>(true))
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 foreach (var m in r.sharedMaterials) if (m != null) mats.Add(m);
             Debug.Log("V310_PROFILE textures=" + texCount + " texMB=" + (texBytes / 1048576)
                 + " materials=" + mats.Count);
@@ -2265,7 +2670,7 @@ namespace TestCricket.Editor
                 TestCricket.Presentation.GraphicsConfig.ApplyTier(tier);
                 var cfg = TestCricket.Presentation.GraphicsConfig.Current;
                 int active = 0; long tris = 0; int skinned = 0; long skinTris = 0;
-                foreach (var r in Object.FindObjectsOfType<Renderer>(true))
+                foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 {
                     if (!r.gameObject.activeInHierarchy || !r.enabled) continue;
                     active++;
@@ -2361,7 +2766,7 @@ namespace TestCricket.Editor
             // Splash auto-dismiss is timed/coroutine-driven and never runs
             // in edit mode; hide any splash overlay so menu shots show the
             // menu (generic name match, no dependency on splash internals).
-            foreach (var tr in Object.FindObjectsOfType<Transform>(true))
+            foreach (var tr in Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (tr.name.ToLowerInvariant().Contains("splash"))
                 { tr.gameObject.SetActive(false); Debug.Log("V100 splash hidden for screenshots: " + tr.name); }
             Directory.CreateDirectory("../test-cricket/docs/screenshots");
@@ -2384,7 +2789,7 @@ namespace TestCricket.Editor
             {
                 cam.aspect = (float)w / h;
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(w, h, 24);
@@ -2399,7 +2804,7 @@ namespace TestCricket.Editor
             }
             bool Click(string name)
             {
-                foreach (var b in Object.FindObjectsOfType<UnityEngine.UI.Button>(true))
+                foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     if (b.gameObject.name.Contains(name) && b.gameObject.activeInHierarchy)
                     { b.onClick.Invoke(); return true; }
                 Debug.LogWarning("V100 button not active: " + name);
@@ -2497,7 +2902,7 @@ namespace TestCricket.Editor
             }
             void Click(string name)
             {
-                foreach (var b in Object.FindObjectsOfType<UnityEngine.UI.Button>(true))
+                foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     if (b.gameObject.name.Contains(name) && b.gameObject.activeInHierarchy) { b.onClick.Invoke(); return; }
                 Debug.LogWarning("Button not found: " + name);
             }
@@ -2681,7 +3086,7 @@ namespace TestCricket.Editor
             {
                 if (canvas != null) canvas.gameObject.SetActive(showUi);
                 cam.transform.position = pos; cam.transform.LookAt(look);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
@@ -2795,7 +3200,7 @@ namespace TestCricket.Editor
             void Shot(string name)
             {
                 if (canvas != null) canvas.gameObject.SetActive(true);
-                foreach (var rig in Object.FindObjectsOfType<TestCricket.Presentation.PlayerRig>(true))
+                foreach (var rig in Object.FindObjectsByType<TestCricket.Presentation.PlayerRig>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     rig.SnapPose();
                 Canvas.ForceUpdateCanvases();
                 var rt = new RenderTexture(1920, 1080, 24);
