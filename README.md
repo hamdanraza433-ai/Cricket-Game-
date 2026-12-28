@@ -1,3 +1,9 @@
+# TEST CRICKET — Latest: v3.1.0
+
+> **Latest version: v3.1.0** (versionCode 31). APK: `TestCricket-v3.1.0.apk`.
+> Old versions are in `releases-archive/`. Full index: `docs/RELEASES.md`.
+> GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
+
 # TEST CRICKET — v3.1.0 Realism/Gameplay Upgrade
 
 Audit first (`docs/V31_AUDIT_PLAN.md`, weakest components ranked from the
