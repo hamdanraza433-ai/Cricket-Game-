@@ -1,308 +1,79 @@
-# TEST CRICKET — Latest: v3.2.0
+# Fresh Test Cricket
 
-> **Latest version: v3.2.0** (versionCode 32). APK: `TestCricket-v3.2.0.apk`.
-> Old APKs/screenshots are deleted on each release. Full index: `docs/RELEASES.md`.
-> GitHub: https://github.com/hamdanraza433-ai/Cricket-Game-
+A brand-new, original Android Test cricket game in Unity 6 (C#), landscape,
+stylised low-poly. Fictional teams, players and logos only — inspired by
+WCC2 / Real Cricket 24 in feel only, with no copyrighted assets or content.
 
-> **Repository asset repair (2026-12-28, still v3.2.0):** the binary
-> player FBX/PNG assets had never reached GitHub (connector carries
-> UTF-8 text only), so a clean checkout fell back to procedural
-> players. Exact bytes now live base64-encoded in
-> `Assets/EncodedPlayerAssets/` and auto-restore hash-verified on
-> first Unity open (or `python3 tools/restore_player_assets.py`).
-> Full audit: `docs/REPO_ASSET_AUDIT.md`. Self-tests: 316/316.
-# TEST CRICKET — v3.2.0 Ownership Cycle: hardening, soak depth, perf
+This is a fresh rebuild. The abandoned earlier project is not reused here.
 
-Audit first (`docs/V32_PLAN.md`), then fixes per system, each compiled +
-self-tested + committed. Test Cricket only, mechanics/balance preserved,
-$0, no new assets. Quality over features — no new modes.
+## Stage status
 
-- **Bugs found & fixed**: rain overs leaking into the next match
-  (state not reset); corrupt/hand-edited saves crashing on resume
-  (null arrays, out-of-range striker/bowler/index — now clamped);
-  LBW given **out** on NaN tracking coordinates; DRS overturning on
-  missing tracking (now umpire's call, review kept); ball staying
-  live forever on NaN launch/bad dt; NaN poisoning gameplay
-  probabilities; unbounded this-over display list under endless wides;
-  save delete leaving `.tmp` behind.
-- **Test depth**: self-test **276 → 311**, all real state assertions:
-  8 Full + 8 Quick + 4 Custom seeded full-match sims (follow-on
-  enforced and declined, AI declarations, accounting/winner/bounded
-  invariants), exact tie, innings win, declaration target, chase,
-  rain washout draw, lunch/tea/stumps sequence, new-ball window,
-  tail batting, mid-over save→resume→continue equivalence, DRS
-  retained/lost matrix, AI follow-on fatigue.
-- **Perf/warnings**: per-frame `GetComponent` in UI meter/panels and
-  per-rig `Camera.main` tag searches cached; bowler-pool allocation
-  per over removed; 47 obsolete `FindObjectsOfType` calls migrated —
-  fresh compile now **0 CS warnings** (110 before).
-- **Screenshots**: `docs/screenshots/v320-*.png` (9, inspected).
-- **Verified**: self-test **311/311 PASS**; APK 3.2.0/code32,
-  aapt2 + apksigner checked headless.
-- **Honest limits**: headless verification only — not phone-tested,
-  no device FPS/memory numbers exist; players/equipment remain
-  procedural-on-MakeHuman, boxy in extreme close-up.
+- **Stage 1 — Batting nets: DONE (v0.1.0, debug-signed APK, awaiting phone test)**
+  - Exact scale: pitch 20.12 m stump-to-stump, stumps 0.71 × 0.23 m, creases
+    1.22 m, ball radius 0.036 m, boundary rope at 68 m (spec band 65–75 m).
+  - Seeded net bowler: pace 120–145 km/h (outswing, inswing, bouncer, yorker,
+    slower) and spin 75–95 km/h (off break, leg break, googly), scripted
+    predictable trajectory with swing, seam/spin deviation and bounce.
+    Lengths across yorker/full/good/short bands; speed, movement, length and
+    timing readout after every ball.
+  - Batting: swipe for 8 shot directions; Defend / Normal / Loft and
+    Front foot / Back foot buttons. Timing Perfect ±40 ms, Good ±90 ms,
+    Early/Late ±160 ms, else miss. Power Loft 100% / Normal 75% / Defend 40%.
+    Wrong foot for the length halves the timing windows. Poor timing can edge
+    to the keeper; beaten balls can bowl you (bails fly).
+  - Session tally (balls, timing grades, edges, bowled, 4s, 6s, streak/best),
+    reset, menu, controls help, Low/Medium quality toggle, FPS counter toggle.
+  - Batting camera + ball-follow camera, synthesized bat/bounce/stumps/crowd
+    sounds, procedural low-poly batter/bowler/keeper/slip with idle, run-up,
+    delivery, stance and shot animations (not mocap, not photoreal).
+  - Headless self-tests cover scale, trajectory determinism/bounce/length
+    bands, speed ranges, timing windows incl. wrong-foot halving, edge
+    probability bounds and the 8 swipe directions.
 
-# TEST CRICKET — v3.1.0 Realism/Gameplay Upgrade
+### Not yet built (honest list)
 
-Audit first (`docs/V31_AUDIT_PLAN.md`, weakest components ranked from the
-v300 screenshots), then P1–P6, each compiled + self-tested + committed.
-Test Cricket only, mechanics/balance preserved, $0, no new assets.
+- Stage 2: fielding (11 automatic, presets, chase/catch/throw), running
+  between wickets, Run / Cancel-run buttons, run-outs.
+- Stage 3: player bowling (delivery pick, drag marker, release meter,
+  no-ball/wide accuracy), match AI (Easy/Medium/Hard).
+- Stage 4: full Laws engine (overs, extras, all dismissals incl. LBW),
+  Test match (5 days, sessions, declaration, follow-on, new ball, results,
+  pitch/ball wear), Quick 10/20-over modes, auto-simulate, save/resume.
+- Stage 5: full menus, scoreboard/scorecard, bowling + replay cameras,
+  crowd/celebration polish.
+- Stage 6: signed release APK + AAB (Stage 1 APK is debug-signed).
 
-- **P1 Players**: equipment now aligned in bone space (rest-pose offsets
-  applied to actual bone transforms) — helmet/grille, gloves, cap, kit
-  print/crest track the skeleton instead of floating off it; finger-bone
-  curl (grip for batter/keeper, relaxed for fielders) so hands wrap the
-  handle; gloves enlarged to cover curled fingers; pads shin-aligned and
-  length-scaled; bat handle passes through both wrists; build width and
-  wider skin-tone range across the 8×15 squads. Close-ups inspected ×4.
-- **P2 Animation**: shot-specific contact timing (defence late/soft,
-  pull/hook early), anticipation hip-dip + coil into contact/release,
-  faster wrist/ankle/bat tracking (no floaty bat), head-tracking yields
-  during torso wind-up, foot grounding at walk/creep speeds.
-- **P3 Stadium**: removed the white 30-yard circle (limited-overs
-  marking — does not belong in Test cricket; faint mowing ring instead),
-  deeper/desaturated grass with stronger dry patches, toned pitch,
-  muted crowd colours.
-- **P4 Gameplay**: surface-aware bounce (pitch vs softer/grippier
-  outfield), seam deviation scaled by ball age (new ball seams more),
-  bounded deterministic uneven bounce from pitch wear, contact-geometry
-  quality (line/height suitability per shot) wired into batting.
-  Mean outcomes preserved; variance only where cricket has variance.
-- **P5 Broadcast**: event-aware replay angles (bowled/LBW → wicket cam,
-  caught → catch cam, run-out/stumped → stump cam), arc-lift intro
-  blend, batting close-up minimum distance, scorebug spacing.
-- **P6 Measurements** (`docs/V31_MEASUREMENTS.md`, headless only):
-  per-tier census (2,817–2,822 active renderers upper bound, 612k mesh
-  tris, 90 skinned renderers/256k tris, instanced counts per tier),
-  touch-path review (no per-frame allocations), full 5-day Test soak
-  in self-tests (2,280 balls, bounded state). No device FPS claimed.
-- **Verified**: self-test **276/276 PASS** (262 + 14 new); screenshots
-  `docs/screenshots/v310-*.png` inspected; APK 3.1.0/code31.
-- **Honest limits**: still procedural animation on MakeHuman CC0 bodies —
-  not mocap/photoreal; gloves/helmet are improved but boxy in extreme
-  close-up; not phone-tested, no device FPS/memory numbers exist.
+Architecture and the full spec→stage map: `docs/ARCHITECTURE.md`.
 
-# TEST CRICKET — v3.0.0 Realistic Players Upgrade
+## Controls (Stage 1)
 
-- **Real skinned players**: primitive ellipsoid players replaced in game by real
-  MakeHuman (CC0) human meshes + skeletons — 4 parametric variants (different
-  build/ancestry/skin/hair), decimated for mobile, generated headless in
-  Blender/MPFB (`tools/generate_players.py`, licences in `docs/ASSET_LICENCES.md`,
-  audit in `docs/PHASE_A_AUDIT.md`). All 15 on-field rigs (striker, non-striker,
-  bowler, keeper, 9 fielders, 2 umpires) are skinned on Medium+; key roles stay
-  skinned on Low, fielders fall back to the procedural rig there.
-- **Animation retarget, not rewrite**: the existing cricket pose/IK system
-  (stance, 8 shots, bowling, keeping, fielding, celebrations, umpire signals)
-  now drives the skeleton via two-bone IK + spine-yaw separation. New visual
-  variants: back-foot defence vs short balls, distinct hook vs bouncers,
-  taking-guard and keeper-standing-up poses. Gameplay outcomes unchanged.
-- **Kit/equipment on bones**: helmet+grille, pads, gloves, bat, cap, surname/
-  number back print, crest — aligned to the skeleton each frame.
-- **Stadium polish** (`StadiumUpgrade6`): bowler foothole wear, sagging
-  boundary rope on posts, sightscreen wheels, overhead wirecam, broadcast
-  camera/speed-gun tripod, boundary kit bags/drinks trolley, worn fielder
-  patches. Day/evening/session/weather systems unchanged.
-- **Camera**: batting close-up + cinematic-intro cutaways added to the
-  between-overs rotation, ball-follow chase, catch/wicket replay angles,
-  eased pose blending. Broadcast/behind-bowler/side-on unchanged.
-- **Verified**: self-test **262/262 PASS** (250 + 12 new); screenshots
-  `docs/screenshots/v300-*.png` (player close-up, batting, bowling, keeper,
-  stadium day, evening, broadcast) inspected; headless perf census: 15 skinned
-  rigs = 256k tris / 90 skinned renderers, player active renderers 211,
-  total ~2.06M tris (capped census). Test Cricket only — no ODI/T20 anywhere.
-- **Honest limits**: real anatomy + skin/hair textures with hand-authored
-  procedural animation — not mocap, not photoreal scans, not Real Cricket
-  assets. Not phone-tested; no device FPS measured (60 FPS remains a target,
-  Medium default). APK `TestCricket-v3.0.0.apk`, version 3.0.0/code 30.
+- **Swipe** anywhere above the buttons: shot direction (up = straight,
+  up-right = cover, right = point, down-right = third man, down = fine leg,
+  down-left = square leg, left = midwicket, up-left = long on).
+- **DEFEND / NORMAL / LOFT** buttons: shot type and power.
+- **FRONT FOOT / BACK FOOT**: front foot to yorker/full balls, back foot to
+  good/short balls. Wrong foot halves your timing window.
+- Time the swipe as the ball reaches the bat. Desktop/editor fallback:
+  arrow keys or WASD combinations.
 
-# TEST CRICKET — v2.2.0 Gameplay Depth + Content + Audio
+## Build (cloud, $0)
 
-- **Batting depth**: PERFECT/Good/Early/Late timing grades with ms feedback, confidence + stamina + balls-faced timing window, footwork factor per shot/length, leave judgement, edge/loft risk models, new **Timing Drill** in Practice Nets.
-- **Bowling depth**: named variations on every delivery — seam in/out, leg/off-cutter, in/outswinger, slower-ball grips, flight/dip/top-spinner/slider/arm ball/googly — shaped by pitch, overcast/dew/wear conditions and bowler fatigue (Magnus swing/drift from v2.0).
-- **Fielding/AI**: rating-based reaction/catch/throw/direct-hit/keeper-take chances, situation AI batting intent (chase/set/tail/bat-for-stumps), captaincy declaration/follow-on/new-ball logic.
-- **Content**: 8 fictional teams (new Coral XI + Indigo XI, 15 each, 120 players), derived attributes (Technique/Power/Temperament/Accuracy/Variation/Agility), records + impact-points awards text, career rewards.
-- **Audio**: synthesized appeal/gasp/chant/edge/throw-whoosh layers + event-driven crowd excitement; expanded original commentary lines. No external audio.
-- **UX**: clearer settings explanations, save-load guard, loading tips. Self-test 250/250. Not phone-tested; players procedural, not photoreal/mocap.
+Requires Unity 6000.3.31f1 LTS with Android Build Support (SDK/NDK/OpenJDK
+bundled). Everything binary (scene, icon) is generated at build time, so a
+clean text checkout builds:
 
-# TEST CRICKET — v1.4.0 Player Skins Update
-
-Professional 3D Test Cricket game for Android (Unity 6 LTS, C#, URP), developed entirely in Muse's cloud environment. Budget strictly $0: Unity Personal, free tools only, original procedural assets, 6 fictional teams (Emerald, Crimson, Azure, Golden, Violet, Slate XI). No Windows laptop involved at any stage.
-
-## Deliverable
-- `TestCricket-Phase1.apk` — install on Android phone (allow install from this source if prompted), landscape orientation.
-- Package `com.testcricket.game`, version 1.4.0 (code 18), ARM64, IL2CPP, minSdk 25, targetSdk 35, debug-signed.
-
-## How to play
-- **Quick Test Match**: full 4-innings Test, 20 overs per innings, follow-on at 80. **Full Test**: 5 days, 90 overs/day, lunch/tea/stumps sessions, follow-on at 200, new ball after 80 overs. **Custom Test**: 10/20/30/40 overs per innings (change in Settings). You bat when your team bats and bowl when your team bowls — every innings is played, none simulated.
-- **MODES & TEAMS** (menu): **Team Select** — pick your team and opponent from 6 fictional XIs (Emerald balanced, Crimson, Azure batting-heavy, Golden pace-heavy, Violet spin-heavy, Slate balanced), each with distinct kit colour, ratings, weaknesses and a squad of 15. **Custom XI** — tap 11 from the squad in batting order; validation requires a wicketkeeper, ≥4 bowling options and ≥5 batting options (AUTO XI / CLEAR helpers). **3-Test Series**, **Tournament** (semi-final → final knockout), **WTC League** (round-robin, 15 fixtures across all 5 stadiums, 12 pts win / 4 draw, live points table, other fixtures simulated), **Career** (create a player — name/role/style/team — play Tests as him in the XI, earn XP, level up ratings, season stats). All mode progress auto-saves (corruption-safe) and resumes via CONTINUE MODE; match save also remembers teams/XI/weather/mode.
-- **Weather**: forecast on the broadcast intro, toss and pitch report. Overcast boosts swing, dew kills swing and speeds the outfield, showers/heavy rain can interrupt play — visual rain + pitch covers, overs/time lost (can force a draw), bad light in the evening. Weather evolves session to session and feeds ball physics.
-- **Audio**: layered crowd ambience that reacts (appeal "oooh", boundary/wicket roar, milestone applause), varied bat/ball/stumps/keeper/pad sounds, original synthesized menu music loop. Settings has separate SFX / CROWD / MUSIC channel volumes. Commentary remains text (no fake voice).
-- Flow: mode → **stadium selection** (tap card to preview, PLAY HERE) → **broadcast intro** (fixture, pitch report, weather forecast, team ratings) → **toss** (call heads/tails; win and choose bat/bowl, lose and the AI captain reads the pitch) → **Playing XI** (both teams, roles, Bat/Bowl ratings) → match.
-- **Declaration** and **take new ball** are in the pause menu (when eligible). Follow-on is your choice when you lead by enough; the AI decides for itself. Innings-break, lunch/tea/stumps and result cards show the state of the match; HUD shows lead/target, day/session, ball age and pitch wear. Pitch deteriorates over days (more spin, variable bounce); the ball swings less as it ages.
-- **Scorecard** (pause or break cards): per-innings batting card with dismissal text, extras breakdown, fall of wickets, partnerships, bowling figures. Match result includes Player of the Match.
-- **Save/resume**: the match auto-saves after every ball (corruption-safe with backup). **CONTINUE MATCH** on the menu resumes exactly — score, batters, bowler, day/session, stadium, difficulty.
-- **AI bowling plans**: every batter has a weakness profile (short ball, spin, swing outside off, yorker, leg-side trap) in `teams.json`. The AI captain builds a plan around it — bouncer barrage then the full strike ball, spin trap with men round the bat, swing probe outside off, yorker attack, leg-side trap, or drying up the runs when you score freely — and the commentary tells you the plan ("Plan: short into the body..."). Plans adapt per batter and per over.
-- **Named fields + field editor**: SLIP CORDON, ATTACK, BALANCED, RING, BOUNDARY, SPIN TRAP, LEG TRAP. The AI sets fields by situation (new batter, set batter, chase, spin, tail) and the field reacts to your wagon wheel — keep hitting through cover and cover goes deep. When bowling, **FIELD EDITOR** (top-left or pause) shows a top-down field: pick a preset, MOVE FIELDER to plug a gap, CHANGE BOWLER; your field choice is remembered per bowler type (pace/spin).
-- **Captaincy & fatigue**: bowlers tire over a spell (pace drops, accuracy spreads, no-ball risk rises — shown as fatigue % on the HUD). Captains rotate bowlers by rating/freshness/match-up, give the new ball to the best fresh pace bowler, and part-timers bowl when the main attack is spent. Declaration and follow-on decisions weigh lead, time left, pitch wear and bowler fatigue.
-- **AI batting**: intent from match situation — openers leave outside off and see off the new ball, set batters counterattack, the tail slogs, strike is farmed with a tail partner, chases accelerate with the required rate, batters bat for stumps late in the day and advance to spin on a wearing pitch.
-- **Attributes matter**: batting/bowling/fielding ratings, form, stamina, left/right-hand match-ups (left-arm angle across the right-hander), keeper quality on edges/stumpings.
-- **Commentary feed**: ball-by-ball original text commentary (pause → COMMENTARY FEED) with milestones, partnerships, session and pitch remarks, plan explanations. HUD shows **win predictor %**, partnership, session run rate, bowler spell + fatigue, and the current plan against you.
-- Difficulty rebalanced: Beginner AI often has no plan and sets loose fields; Hard always plans, adapts faster and fields ruthlessly.
-- **STADIUM TOUR** (menu): 7-stop cinematic flythrough of the selected stadium — aerial, broadcast view, pitch close, crowd/stands, pavilion, big screen/media, surroundings/floodlights — with captions, NEXT STOP and EXIT TOUR. Between overs the broadcast director cuts away to crowd/pavilion/aerial shots.
-- **Batting / Bowling Practice**: 10-over single innings, as before.
-- Batting: drag horizontally to aim shot direction, choose from **8 shots in two rows** (DEFEND / DRIVE / CUT / PULL-HOOK / SWEEP / LATE CUT / ON DRIVE / LOFT), tap **HIT** as the ball arrives. Timing + shot choice vs delivery length/line decide outcomes. Footwork is visible: front-foot stride, back-foot rock, sweep kneel (advancing to spin risks a stumping).
-- **Manual running**: after contact, big **RUN** / **CANCEL** buttons appear (bottom-left). No auto-run — tap RUN for each run, CANCEL before halfway to send batters back. Throws to the stumps can **run you out** (direct hits and keeper/bowler collections judged against your progress). In bowling practice the AI decides its own runs.
-- Bowling: drag to aim line/length (gold marker), choose from **8 deliveries in two rows** (FAST / SWING / OFF-SPIN / LEG-SPIN / YORKER / BOUNCER / SLOWER / VARIATION = arm ball or googly), tap **BOWL** when the accuracy meter is near full — mistiming it risks a **front-foot no-ball** (penalty run + extra ball, no free hit in Test cricket; no bowled/caught/LBW/stumped off a no-ball).
-- **LBW**: pad impact is judged on pitching line, impact line/height, shot offered and projected path to the stumps, with appeal + umpire finger. **Stumpings**: keeper whips bails off if you advance/miss vs spin (legal off a wide, never off a no-ball).
-- Pause (top-right) → **WAGON WHEEL / PITCH MAP**: scoring-shot wagon wheel, delivery pitch map (red pace / blue spin) and Manhattan runs-per-over bars. Also on the innings summary.
-- **DRS (Decision Review System)**: 2 reviews per team per innings (shown on HUD). After an LBW appeal or caught-behind, the side hurt by the decision gets a big **REVIEW (T) / ACCEPT** choice with a 9-second countdown. LBW reviews show ball-tracking — PITCHING / IMPACT / WICKETS rows with umpire's-call margins (clipping stumps keeps the on-field call AND your review); caught-behind reviews show an ultra-edge snicko graph (clear spike = out, flat = overturned, marginal = umpire's call). Failed reviews are lost, successful/umpire's-call reviews retained. The AI captain reviews close calls, more late in the innings. Marginal LBWs can be given either way by the on-field umpire, so reviews genuinely matter.
-- **Graphics quality Low / Medium / High / Ultra** (Settings): scales shadow distance/cascades (off on Low), 3D crowd density, post-processing and render resolution (0.70×/0.85×/1.0×/1.0×); **FPS counter** toggle and **30/60 FPS frame cap**; choices persist. Perf profile (renderers/skinned/lights/triangles) is logged at boot.
-- **WTC League final**: after the round-robin the top two play a final for the trophy — if you qualify you play it as your next fixture, otherwise it is simulated and the champion crowned. Drawn final: league topper takes the title.
-- **Career depth**: seasons (5 Tests), contract tiers (Academy/Domestic/Central with pay), selection pressure, age, per-season stats; end-of-season contract review based on performance.
-- **Practice Nets** (Settings or Modes): Target Zones, Bowling Machine, Yorker Challenge, Spin Trap drills with drill-specific deliveries, scoring (target+middled 10, zone 6, middled 3, streak bonus) and session summary.
-- Settings: graphics Low/Medium/High/Ultra, **camera Broadcast/Behind Bowler/Side On + CAMERA HEIGHT/ZOOM slider**, volume, **difficulty Beginner/Normal/Hard** (timing window, AI bowling speed/accuracy, AI batting, fielder throw accuracy).
-
-## Camera guide (v0.10.0 overhaul)
-- **Broadcast (default)**: TV telephoto high behind the bowler's arm (12m up, 31.5m back, FOV 25.5° idle) so the pitch fills the frame vertically — batter/keeper/slips top, bowler enters bottom, stands on the horizon. Run-up: slow push-in (dolly + zoom to FOV 23°). Delivery: near-fixed camera, damped pan only, ball readable. Shot into the outfield: pull-back wide (rise + retreat + zoom out to ~46°) tracking the ball; past ~40m one hard TV cut to a boundary chase camera inside the rope. Wicket: replay angle (side-on / stump cam / overhead, rotating) then closer celebration orbit. Between-overs cutaways never interrupt a live ball. All movement critically damped (SmoothDamp) — no jitter, snapping or overshoot; camera clamped inside the ground ellipse so it never clips stands/ground.
-- **Behind Bowler**: low over-the-shoulder gameplay batting view (3.15m up, FOV 30° → 27° on delivery); ball visible from release for fair timing; pulls wide after the shot.
-- **Side On**: square-of-the-wicket tracking view.
-- **CAMERA HEIGHT/ZOOM slider** (Settings): raises/lowers camera and scales FOV 0.82×–1.22× in every mode; saved between sessions.
-
-## Pitch (v0.10.0 overhaul, all 5 stadiums distinct)
-1024×2048 pitch texture per ground: straw centre with rolling stripes, grass-tinge scaled by seam (Highland greenest), crack network scaled by spin (Desert Rose cracked/dusty, Highland barely), worn landing areas, footmark rough at both ends that **grows and darkens with match wear**, morning-moisture sheen that dries through the day, dust puffs on bounce in dry/worn conditions. Correct Laws markings (bowling crease 2.64m, popping crease 1.22m in front, return creases 1.32m either side) in worn paint; pitch edges blend into the square; adjacent square strips distinctly tinted; worn run-up lanes with scuffed cores + landing scuffs. Pitch behaviour still matches the pitch report (bounce/seam/spin multipliers per ground feed ball physics; pitch map plots actual bounce points).
-
-## Stadiums (v0.6.0 mega-upgrade) — five original grounds, realistic dimensions
-| Stadium | Straight / Square boundary | Capacity | Character | Pitch behaviour |
-|---|---|---|---|---|
-| **Emerald Oval** | 66m / 68m | 42,000 | Classic lush city Test ground, checker-mown outfield, 3 raked tiers, ring road + skyline | Balanced — true bounce (all ×1.0) |
-| **Harbour Arena** | 68m / 66m | 35,000 | Coastal bowl: sea, ships, lighthouse, promenade, beach umbrellas, sail roofs | Sea breeze — swing ×1.45, spin ×0.90 |
-| **Highland Bowl** | 60m / 64m | 18,500 | Intimate 2-tier ground, pine slopes, snow peaks, river, timber pavilion | Green seamer — seam ×1.55, bounce ×1.10 |
-| **Desert Rose Stadium** | 64m / 72m | 28,000 | Sandstone arches + dome, pergola roof, dunes, oasis, golden-hour light | Dry turner — spin ×1.60, bounce ×0.82 |
-| **Heritage Pavilion Ground** | 65m / 65m | 24,000 | Brick pavilion, clock tower, manual scoreboard, brick town + church, park lawn | Overcast swing — swing ×1.55, seam ×1.25 |
-
-v0.6.0 stadium work: realistic oval dimensions (straight vs square/leg boundaries differ, shown on the select cards with capacity); 512px natural grass with soft mowing bands, blade streaks and worn patches; denser crowd texture with colour blocks and banner rows; raked seating banks, hospitality glass band, vomitories, fascia stadium-name signage, fan banners, roof edge beams + trusses; corrugated roofs, curtain-wall glass, timber/brick/sandstone textures; gradient sky dome with sun disc, drifting clouds and circling birds; richer surroundings (city ring road with cars, harbour promenade, highland river, desert oasis, heritage park); 38m floodlights that glow as light fades; live big-screen score; wood-textured stumps with glowing bails; bigger sightscreens on wheels.
-**Cameras (Settings → CAMERA):** Broadcast (director pans/zooms with the ball, pulls wide to the boundary, aerial establishing orbit at match start, slow celebration orbit on wickets/boundaries), Behind Bowler (low over-the-shoulder), Side On (square view). Menu orbit is cinematic with varying radius/height.
-**Lighting:** per-stadium sun/sky/fog, session progression (morning → afternoon → evening with floodlights coming on), soft shadows with 4 cascades, ACES tonemapping + gentle bloom/vignette broadcast grade.
-Pitch multipliers feed `BallPhysics`, so the same delivery genuinely behaves differently per ground.
-
-## Stadium Update 2 (v0.7.0) — deeper than v0.6.0 at every ground
-- **Crowd**: 1024×512 layered crowd texture — seat rows with depth shading, heads/hair/shoulders, colour blocks, banner rows with lettering hint, realistic empty-seat patches for Test cricket, per-stadium seat colours; seat-row ledges at each tier front; Mexican-wave texture shimmer on wickets/boundaries; flags wave in the breeze.
-- **Stands**: aisle stair railings, hospitality glass with interior seated silhouettes, roof underside radial beams + trusses, fascia signage, floodlight lamp grid with evening glow, big-screen frame + live score, Heritage manual scoreboard with number grid, pavilion balcony with seated player silhouettes.
-- **Ground**: 1024px finer grass with blade streaks, dry/worn patches and gentler saturation; pitch cracks/footmarks deepened, worn bowler run-up strips, square strips; boundary cushions carry TEST CRICKET text; LED ad boards glow; sightscreen slats + cross braces + wheels; covers on wheels with signage, roller with frame/handle/seat; stump grooves.
-- **Surroundings**: Emerald — billboards + cars circulating the ring road; Harbour — animated sea, drifting/bobbing ships and sailboats, rotating lighthouse beam, beach umbrellas, palms; Highland — denser pine forest (92 trees), snow peaks, river; Desert — more rocky outcrops, dunes, oasis palms; Heritage — park path ring, benches, glowing lamps, brick town + church. Richer clouds and more birds.
-- **Lighting/camera**: stronger soft shadows (0.90), tuned grade (less saturation, more contrast), session progression + floodlight glow retained; menu/stadium-select orbit closer to the stands; broadcast framing wider with boundary chase pull-back.
-
-## Stadium Update 3 (v0.8.0) — stadiums only, deeper again
-- **3D crowd**: ~2,700 low-poly spectator figures per ground (seat, legs, torso, head, 5 arm poses incl. arms-up/clap/phone, hats, flag-wavers, held banners) in the lower tier, combined into 24 sector/row-band meshes with baked directional shading; idle wave always, bounce + travelling wave on wickets/boundaries; density control empties back rows first. Textured upper tiers remain.
-- **Architecture**: gangway steps + railed handrails, green EXIT signs over vomitories, hospitality interiors (lit panel, tables, lamps, seated silhouettes), press box desk row with 9 glowing monitors + ON AIR sign, extra pavilion balcony players + padded batter + lit dressing-room windows, roof purlins/gutters/downpipes, Harbour translucent roof panels, floodlight lattice towers (legs, zig-zag braces, platform, ladder) + lamp halos, scrolling LED ticker ribbon, big-screen BATTER CARD / REPLAY side panels.
-- **Ground**: mowing sheen strips, worn outfield patches, square mowing bands + neighbouring strip ends, crease/wide marker discs, fielding-position rings, boundary cushion piping/seams, pulsing ad-board LED strips, sightscreen top rail/counterweight.
-- **Living surroundings**: Emerald — taller second skyline with lit windows/antennas, colour-cycling billboards, swaying trees; Harbour — animated foam strips, beach people + towels, lifeguard tower, swaying palms; Highland — drifting mist, river sparkles, rock strata, swaying pines; Desert — dune crest ridges, oasis reflection/sparkles, palms, distant camel train; Heritage — cottages with lit windows + chimney smoke, park people, bandstand, moving clock hands.
-- **Lighting/camera**: drifting cloud shadows over the outfield, subtle sun-shaft cones (stronger at Desert golden hour), floodlight light pools tied to session glow, **STADIUM TOUR** mode, between-overs broadcast cutaways (crowd → pavilion → aerial).
-- Honest note: detailed realistic-*style* procedural stadiums; crowd figures are low-poly combined meshes, not individual character models; not photorealism.
-
-## Players & animation (kept from Phase 5 work in v0.7.0)
-- **Identity-driven player models**: every fictional player has height (1.68–1.95 m), build (slim/athletic/powerful), skin tone, hair style/colour, beard and shirt number in `teams.json`. The rig on the field is the actual player — new batter, bowling change and innings change swap identity, and the 9 fielders are the real remaining XI (keeper + bowler excluded).
-- Articulated procedural humanoids: neck/head with face detail (eyes, brows, nose, ears, mouth, beard), shoulders/elbows/wrists, hips/knees/ankles, hands with fingers, spiked shoes with laces. Test whites with fabric weave texture, coloured trim/collar/cuffs, original sponsor-free crest, surname + number on the back, sweater with V-neck at cold grounds (Heritage/Highland). Helmets with steel grille/ear guards/chin strap, caps with team mark (sunglasses for some fielders), segmented pads with canes/rolls/straps, batting gloves with finger segments, arm/thigh guards, keeper gloves with webbing, distinct umpire kit + wide-brim hat + ball-counter pouch. Bat with wood-grain/sticker texture, spine, edges, toe guard, grip rings; red Test ball / white practice ball with leather + seam/stitch texture and raised seam rings.
-- **Animation**: smooth blended procedural motion with easing/anticipation/follow-through — batting stance with bat tap + trigger movement, 8 distinct full-body shots, leave and duck/sway vs the bouncer, bowler run-up rhythm + gather + delivery stride (arm speed by pace/spin) + follow-through, keeper crouch/take/dive, slip catch, fielding chase/pickup/throw/dive-stop, running between wickets with bat carry + turn lean + dive for the crease, walk in/out, milestone bat-raise, bowler appeal + team huddle celebration, head tracking toward the ball, and umpire signals (out, not-out, four, six, wide, no-ball, bye, leg-bye).
-- **Close-up presentation**: pitch-report camera walk along the strip with stadium/pitch card, opener and bowler intro close-ups with name/role/ratings/form/height/shirt-number cards, new-batter walk-in close-up + card, bowling-change card, milestone celebration camera + card, and a wicket replay that replays the recorded ball path under the celebration orbit while the fielding side huddles and the dismissed batter walks off.
-- Performance: shared materials/textures across players; face/finger/strap/spike/grille detail parts switch off beyond 38 m from camera (LOD-ish).
-- Honest note: stylised-realistic procedural players and animation — a large step up from the v0.6.0 mannequins, but not motion capture or photoreal character models (no $0 pipeline produces those).
-
-## Implemented in Phase 1
-- Procedural stadium: striped outfield, 20.12 m pitch with creases, stumps/bails, boundary rope, tiered stands with crowd, roof ring, floodlights, sightscreens, fictional ad boards, pavilion, scoreboard block, day lighting + soft shadows.
-- 13 animated procedural players (striker, non-striker, bowler, keeper, 9 fielders in Test positions, 2 umpires) with kits, helmets/pads/gloves/bat, blended procedural animation: run-up, delivery action, batting stance/swing, keeper crouch/take, fielding chase/throw/dive, running between wickets, celebrations.
-- Custom ball physics: gravity, drag, swing, seam/spin deviation after bounce, pitch friction/restitution, ground roll. Fast ~128–145 kph, spin ~84–86 kph.
-- Batting outcomes from timing/aim/shot-vs-length; bowled, caught (keeper/slip edge, outfield catch), wides; fielders chase/intercept, stop boundaries, catches; runs by running between wickets; boundaries 4/6 detected at the rope.
-- Match engine (pure C#, unit-tested): score/wickets/overs, strike rotation, over change + bowler rotation (no consecutive overs), maidens, extras (wide/no-ball/bye/leg-bye in engine), batter/bowler figures, this-over balls, innings end at 10 wickets or overs complete, innings summary scorecard.
-- Broadcast HUD score bug, commentary line, menus (title, pause, settings, summary), synthesized audio (bat, bounce, stumps, crowd bed, cheer) — all generated in code, no downloads.
-- Fictional team/player database in `Assets/Resources/Data/teams.json`, separate from gameplay code.
-- Automated tests: EditMode NUnit tests (`Assets/Tests/EditMode`) + headless self-test (`BuildScript.SelfTest`, 31 checks passing incl. LBW/run-out/stumping/no-ball decisions).
-
-## Changelog
-- **v1.4.0 (2026-12-25) — Player skins update (user: "Players skins BHETR Karo").** Players no longer flat mannequins in close-up: 10-tone skin palette with shared pore/mottle detail texture + highlight/shade variants (all 90 squad players redistributed across tones), identity-hash face variety (face/jaw width, brow height, nose length), geometry face detail (forehead, cheekbones + cheek shading, jaw angles, chin, temples, ears with inner-ear shading, nose bridge/tip/nostril wings, eye sockets, iris colours, pupils, eyelids, lips), beard styles (full/trimmed/stubble/moustache/clean) + sideburns, 7 hair styles (crop, curly, long tied ponytail, bald, bun, fade, buzz) with strand texture/ridges and 8 hair colours, correct under helmet/cap. Bodies: pecs/traps/lats/waist taper under kit, fabric folds, forearm flexor + wrist taper, knuckles + two-segment fingers, quad/calf muscle, thicker neck with traps/Adam's apple. Kits: per-team design patterns (chest band, diagonal sash, shoulder panels, double pinstripe, yoke+hem bands, centre panel), cable-knit sweater texture + cables, darker back name/number print for pale accents. v1.3.0 equipment unchanged and still attached. Verified: self-test **203/203 PASS** (200 + 3 skin/hair variety); close-ups `docs/screenshots/v140-*.png` (batter face/kit, bowler face, keeper, fielder cap, line-up, broadcast, menu) inspected vs v130 across 2 rounds (bowler/fielder camera angles + print contrast + umpire pec fix); Linux auto-test exit 0, zero exceptions, soak to result, renderers ~5,939/tris ~2.54M with detail on (distance detail-switching keeps far view cheap); APK `TestCricket-v1.4.0.apk` 34,134,309 bytes, versionName 1.4.0/code 18, apksigner v2 verified, sha256 1a24dfbe…. Honest note: procedural stylised-realistic faces/bodies, not photoreal scans or mocap; phone install is final proof.
-- **v1.3.0 (2026-12-25) — Player equipment assets (user: "Ab players Assets add Karo Bat wickets bowl helmet gloves pads ball sabke assets add Karo").** Detailed procedural kit on every rig, all original fictional "TC" branding, attached to the animation joints with distance detail-switching: bat (256x512 willow grain + heartwood edges + knot, TC sticker, spine/edges/toe guard/edge tape, splice, 7 grip rings, knob); helmet (vents, crown ridge, steel grille + mounts/screws, ear guards with holes, chin cup/strap, neck guard; keeper rounder/shorter peak); gloves (batting 3 segmented rolls/finger, knuckle bar, palm patch, wrist strap; keeper bigger cupped pocket + webbing laces); pads (5 canes, rolls, knee roll, instep cover, side wing, buckles; keeper slimmer) + thigh/arm/chest guards; shoes (tongue, toe cap, 4 lace pairs, 6 spikes), cap/sun hat, sunglasses, arm sleeve, wristband, bowler towel, finer kit fabric, crisper name/number (depth-respecting text material — back print no longer shows through the chest). Wickets rebuilt to Laws height 0.71m (was 0.805) with wood grain, grooves, TC sponsor band, LED band + proper bails (barrel + spigots): on bowled/stumped/run-out the bails fly off on a physics arc with bounce and the LED flashes red-orange, resetting next ball (fired live twice in auto-test). Ball: 512px leather with seam groove + 4 stitch rows + TC stamp, raised seam rings/stitches now correctly on the surface (were buried by parent scale), seam-axis spin (pace upright seam, spin precesses), age wear — new ball bright/shiny, 80-over ball dark/scuffed/matte, white ball in practice/nets. Verified: self-test **200/200 PASS** (195 + 5 equipment); close-up screenshots `docs/screenshots/v130-*.png` (stance, helmet/gloves, shot, keeper, bowler+ball, stumps+ball, broadcast, menu) inspected across 3 rounds (helmet peak shrunk, mirrored side logos removed, kit-text depth fixed); Linux auto-test exit 0, zero exceptions, soak to result, renderers ~4,967/tris ~1.80M with detail on; APK `TestCricket-v1.3.0.apk` 34,128,525 bytes, versionName 1.3.0/code 17, apksigner v2 verified, sha256 b032ea17…. Honest note: procedural stylised-realistic equipment, not scanned/photoreal assets; phone install is final proof.
-- **v1.2.0 (2026-12-25) — Stadium Update 5 (user: "Stadium update Karo again").** Step-change: **two new stadiums (7 total)** — Monsoon Gardens (lush tropical, palm avenues, terraced green stands, misty hills, concentric-circle mowing, humid overcast, spin 1.35/low bounce 0.88) and Northern Lights Arena (enclosed ring roof with teal glow rim, aurora curtains, snow pines/peaks, diamond mowing, always floodlit dusk, seam 1.45/carry 1.12), both original designs, selectable (select screen rebuilt 4+3 cards), in tour + league fixture cycle (now 0–6) + weather character (Monsoon wet, Aurora gloom). Existing five: stronger session transformation morning→afternoon→evening (sunset sky band/fog, lower warmer sun, floodlights full with glow pools, lit stand windows/stair lights, brighter big screen). New `StadiumUpgrade5` combined-mesh layer: crowd scarves/hats/held banners, seat-row highlights, railings, balcony players, boundary cushion piping, covers/roller detail, per-stadium mowing overlays. Verified: self-test **195/195 PASS**; screenshots `docs/screenshots/v120-*.png` (new grounds wide/broadcast/stand, five evening wides, select, menu) inspected vs v110 across 2 iteration rounds (flood-pool ovals, aurora slab, pyramid mountains, sunset wall, Monsoon wash fixed); Linux auto-test tour + all 7 stadium previews + match at Aurora + soak to result, zero exceptions, renderers ~4,214/tris ~1.53M. APK `TestCricket-v1.2.0.apk` (versionCode 16). Honest note: realistic-style procedural, not photoreal; aurora ribbons read best from stand/broadcast angles; phone install is final proof.
-- **v1.1.0 (2026-12-25) — Stadium Update 4.** Stadiums only, aimed at the flat/washed look of v1.0.0 menu screenshots: richer per-stadium grading (deeper skies/grass, warmer horizons), three-stop sky gradient with baked sun glow, emissive shaded clouds, visible outfield oval decals heavily softened (worn patches/cloud shadows/sheen alphas roughly halved), richer procedural textures (per-brick variation + bevel shading, concrete joints, roof standing seams + sky tint, glass reflection streaks, framed/mullioned windows with lit rooms, leaf-cluster canopies, crowd aisles + roof-shadow gradient + seat-pattern rows). New `StadiumUpgrade4` combined-mesh layer (3 meshes + signs): fake AO bands under roofs/tier fronts, team-colour XI banners, big-screen content bars, sightscreen framing, boundary cushion trim. Identity per ground: Emerald gold crown ring + corner pylons + glass media-centre tower + city setbacks/antennas; Harbour six sail membranes + 16-boat marina; Highland grass banks + timber lodge; Desert arch colonnade + dome + slender sandstone tower; Heritage clock-tower quoins/gold band, pavilion dormers, varied gabled town roofs/chimneys/dormers, 26 varied park trees. Verified: 22 screenshots `docs/screenshots/v110-*.png` (all 5 stadiums wide/broadcast/pitch/stand + menu/tour) inspected vs v080 across 3 iteration rounds (sky banding, sail/banner placement, grass saturation fixed); self-test **190/190 PASS**; Linux auto-test tour/settings/modes/nets + soak to match result, zero exceptions, perf renderers 3764 / tris ~1.56M menu (v0.11: 3591 / ~1.61M); APK `TestCricket-v1.1.0.apk` 34,055,269 bytes, aapt versionName 1.1.0/code 15, apksigner v2 verified, ARM64 IL2CPP. Honest note: still realistic-style procedural, not photoreal; sails read small from wide angles; phone install is final proof.
-- **v1.0.0 (2026-12-25) — Phase 8 final delivery.** Identity: original procedural logo mark (diamond shield, stumps, ball seam), splash screen (1.6s, tap to skip), loading panel with rotating tips + progress on stadium rebuild, menu relayout (logo above title, buttons ≥74px, verified 16:9/20:9/21:9/4:3 numerically + 1920×1080 and 2400×1080 screenshots). Modal bleed fix: every full-screen modal (DRS/settings/nets/modes/team/XI-editor/career/scorecard/stats/commentary/pause/summary/break/XI/field/toss/intro) gets a nested override-sorting canvas + raycaster and underlying screens are hidden; modal panels fully opaque — v100-drs.png confirms no menu bleed. Player/pitch-report card moved clear of HUD lines and widened; modes status text resized (no league/career overlap). Performance: first-run default quality Medium + 60 cap (saved prefs untouched), auto-quality suggestion after ~8s sustained <24 FPS in gameplay (one-time card, never auto-changes tier), boot stage timing (`TC_BOOT_TIME`, headless total ~10.6s, stadium ~10.2s) and `TC_LOAD`/`TC_PERF` logs, small hot-path allocation fixes. Regression: self-test **190/190 PASS** (166 + 24: 12 full Quick Test engine soaks to results, save round-trip, custom caps, team/stadium data, weather transitions, DRS bank, league drawn final); Linux auto-test zero exceptions incl. soak to match result and menu return; screenshots `docs/screenshots/v100-menu/hud/drs/settings/scorecard/modes.png` + `v100-menu-wide/hud-wide.png` inspected and iterated. Release notes: `docs/RELEASE_NOTES_v1.0.md`. Honest note: realistic-style procedural, not photoreal/mocap; phone install is final proof.
-- **v0.11.0 (2026-12-25) — Phase 7: DRS + optimisation + league final + career depth + nets.** DRS: 2 reviews/team/innings (HUD), REVIEW (T)/ACCEPT with 9s countdown after LBW/caught-behind, ball-tracking replay (pitching/impact/wickets rows), ultra-edge snicko graph, umpire's call retains decision + review, failed review lost, AI captain reviews close calls (more late), marginal LBWs given either way on-field so reviews matter; big-screen + commentary sync. Optimisation: quality Low/Medium/High/Ultra scaling shadows (off/110m/170m/220m, cascades), 3D crowd density (0.35/0.65/1/1), post on/off, render resolution (0.70/0.85/1/1), FPS counter toggle, 30/60 frame cap, persisted; perf profile logged (renderers=3591, tris≈1.61M at menu — crowd/player detail is the cost, Low tier is the weak-phone path); distance LOD helper for scenery roots. League: top-two final for the trophy (play it if you qualify, simulated otherwise; drawn final → topper champions). Career: 5-Test seasons, Academy/Domestic/Central contracts + pay, selection pressure, age, per-season stats, end-of-season review. Practice Nets: Target Zones / Bowling Machine / Yorker Challenge / Spin Trap drills with drill deliveries + scoring/streaks. Polish: settings rebuilt (4 quality tiers, performance row, nets entry), solid panels (no menu bleed), large touch targets. Verified: self-test **166/166 PASS** (142 previous + 24 Phase 7: DRS overturn/umpire's-call/lost/pitching-outside-leg, snicko clear/flat/marginal, review bank, AI review, league final, career season/contract, quality profiles, nets scoring); screenshots `docs/screenshots/v011-drs/settings/nets.png` inspected and iterated (panel opacity); Linux player auto-test settings quality Low→Ultra→High + FPS/cap + nets + modes + match with **live DRS edge reviews fired twice** (clear spike out/review lost; marginal umpire's call retained), save/resume, cameras, zero exceptions. APK `TestCricket-v0.11.0.apk` 34,013,649 bytes (versionCode 13), aapt + apksigner v2 verified, sha256 b95c5ecb…. Honest note: DRS = LBW + caught-behind only; ultra-edge spike modelled; on-device FPS still needs phone feedback.
-- **v0.10.0 (2026-12-25) — Pitch + Camera overhaul (user redirect: pitch + camera angles/range/movement).** DRS/optimisation scope stopped before any code was written; nothing to revert. Camera: new `CameraDirector` TV framing (broadcast telephoto FOV 25.5°→23°, run-up push-in, delivery damped pan, shot pull-wide, one boundary-chase cut at 40m, wicket replay angles side-on/stump/overhead, closer celebration orbit, menu/tour paths inside the rope), critically-damped SmoothDamp movement, ground-ellipse clamp, Behind Bowler timing view, Side On tracking, Settings CAMERA HEIGHT/ZOOM slider (persisted). Pitch: 1024×2048 per-ground texture (rolling stripes, seam-scaled grass tinge, spin-scaled crack network, landing wear, footmark rough), wear-grown footmarks, morning moisture sheen, dry dust puffs, correct creases in worn paint, edge blend, distinct square strips, worn run-ups. Verified: self-test **142/142 PASS** (130 previous + 12 camera framing); screenshots `docs/screenshots/v010-cam-*.png` + `v010-pitch1-5.png` inspected and iterated; auto-test camera modes + zoom slider, no exceptions. APK `TestCricket-v0.10.0.apk` (versionCode 12). Honest note: DRS/quality-scaling/league-final/career-depth from the original Phase 7 plan are NOT in this build (user redirect); realistic-style procedural, not photoreal.
-- **v0.9.0 (2026-12-25) — Phase 6: presentation, audio, modes, weather, teams.** 6 fictional teams × squads of 15 (Azure batting-heavy, Golden pace-heavy, Violet spin-heavy, Slate balanced; Emerald/Crimson first XIs unchanged) with team-select screen and custom-XI editor (pick 11 in batting order, keeper/bowling/batting validation); modes — 3-Test Series, Tournament knockout (semi + final), WTC-style league (15 round-robin fixtures across 5 stadiums, 12/4 points, table, simulated other fixtures, champions), Career (create player name/role/style/team, play as him, XP/levels/ratings, season stats) — all persistent save/resume incl. teams/XI/weather in match save; broadcast intro with pitch report + weather forecast, milestone graphics, session/day cards, result ceremony with trophy text, Player of the Match/Series, big-screen sync; layered reactive crowd audio (appeal oooh, roar, applause), varied bat/ball/stumps/keeper/pad, original menu music loop, SFX/CROWD/MUSIC channel volumes; weather system (overcast swing, dew, bad light, rain interruptions with visual rain + covers + overs lost). Verified: self-test **130/130 PASS** (103 previous + 27 Phase 6: teams/XI validation, league points/table/fixtures, series, tournament, career XP/levels, weather multipliers/rain overs, mode save round-trip + corrupt fallback, sim favouring stronger team); screenshots `docs/screenshots/v090-teams/league/career/intro.png` inspected and iterated (status-text overlap fixed); Linux player auto-test modes/team-select/custom-XI/career/intro/toss/match/save flow, no exceptions. APK `TestCricket-v0.9.0.apk` (versionCode 11). Honest note: league final is decided by the final table (top team champions) rather than a separate final match; commentary text only; realistic-style procedural, not photoreal.
-- **v0.8.0 (2026-12-25) — Stadium Update 3 (user: "Stadium update Karo aur zaida").** Stadiums only, deeper than v0.7.0: ~2,700 3D low-poly crowd figures/ground in lower tier (24 combined sector meshes, arms-up/clap/phone poses, flags/banners, idle + celebration wave, density control); gangways/rails, EXIT signs, hospitality interiors, press box monitors, pavilion balcony players + lit windows, roof purlins/gutters, Harbour translucent panels, floodlight lattice + halos, scrolling LED ticker, big-screen batter-card/replay panels; ground sheen/worn patches/square bands/crease markers/fielding rings/cushion piping/pulsing ad LEDs; living surroundings per ground (second skyline + cycling billboards, sea foam + beach people, mist + river sparkles, dune ridges + oasis reflection, lit cottages + chimney smoke + moving clock); cloud shadows, sun shafts, floodlight pools; STADIUM TOUR (7 stops, captions, NEXT/EXIT) + between-overs broadcast cutaways. Phase 6 modes work was stopped by the redirect and none is included. Verified: self-test **103/103 PASS**; screenshots all 5 stadiums wide/broadcast/pitch/stand-close + menu + tour in `docs/screenshots/v080-*.png`, inspected vs v070 and iterated (sun-shaft/flood-pool/cloud-shadow/sheen opacity reduced, mist softened); Linux player auto-test: tour start/next/exit ok, all 5 stadium previews, toss/XI, deliveries both innings, save/resume, innings transition, cutaway fired, no exceptions. APK `TestCricket-v0.8.0.apk` (versionCode 10). Honest note: realistic-*style* procedural, low-poly crowd, not photoreal.
-- **v0.7.0 (2026-12-25) — Stadium Update 2 (user: "Stadium KO updates Karo abhi").** All 5 grounds deeper than v0.6.0: layered 1024×512 crowd (seat rows with depth shading, heads/hair/shoulders, colour blocks, banner rows, empty-seat patches, per-stadium seat colours) + seat ledges + Mexican-wave shimmer on wickets/boundaries + waving flags; aisle railings, hospitality glass with interior silhouettes, roof underside beams/trusses, pavilion balcony player silhouettes, Heritage manual scoreboard grid; 1024px finer grass, deeper pitch cracks/footmarks, worn run-ups, cushion text, glowing LED ad boards, sightscreen braces, wheeled covers, detailed roller, stump grooves; surroundings animated/deeper (Emerald billboards + circulating cars, Harbour drifting ships + rotating lighthouse beam, Highland 92 pines, Desert more outcrops, Heritage park paths/benches/lamps); stronger soft shadows, tuned grade, closer menu/select orbit, wider broadcast + boundary chase. Player/animation work already completed before the redirect was kept only because it verified stable (identity-driven detailed rigs, blended animation, intro/milestone/replay presentation — see section above). Verified: self-test **103/103 PASS** (100 previous + 3 appearance); screenshots all 5 stadiums wide/broadcast/pitch + select/menu + player close-ups in `docs/screenshots/v070-*.png`, inspected vs v060 and iterated (crowd brightness, square/run-up planks removed, lighthouse beam orientation, billboard text); Linux player auto-test previews all 5 stadiums → toss/XI → intro presentation → deliveries both innings (wickets, new batters) → save/resume → innings transition → scorecard/commentary/field editor → all 3 camera modes → celebration, no exceptions. APK `TestCricket-v0.7.0.apk` (versionCode 9). Honest note: detailed realistic-*style* procedural stadiums/players, not photoreal or mocap.
-- **v0.6.0 (2026-12-25) — Stadium mega-upgrade (user: full focus on stadiums only).** All 5 grounds rebuilt to a higher level: realistic oval dimensions (straight 60–68m, square/leg 64–72m, shown with capacity on select cards); natural 512px grass (soft mowing bands, blade streaks, smooth worn patches, worn ring inside the rope), denser crowd with colour blocks/banners, raked tiers, hospitality glass, vomitories, fascia name signage, fan banners, roof trusses/edge beams, corrugated/glass/timber/brick/sandstone textures, gradient sky dome + sun + drifting clouds + birds, richer surroundings (city ring road + cars, harbour promenade + umbrellas, highland river, desert oasis, heritage park lawn), 38m floodlights with evening glow, live big-screen score, wood stumps/glowing bails, wheeled sightscreens. Broadcast camera director (establishing aerial, ball-tracking pan/zoom, boundary pull-wide, wicket/boundary celebration orbit, cinematic menu orbit) + Behind Bowler / Side On modes in Settings. Session lighting progression + ACES/bloom/vignette grade, 4-cascade soft shadows. No gameplay/AI changes. Verified: self-test **100/100 PASS**; screenshots of every stadium (wide/broadcast/pitch) + select + menu in `docs/screenshots/v060-*.png`, inspected and iterated (sky fog wash-out, blocky grass patches, card text overlap fixed); Linux player auto-test previews all 5 stadiums via real cards → toss/XI → deliveries both innings → save/resume → scorecard/commentary/field editor → all 3 camera modes, no exceptions. APK `TestCricket-v0.6.0.apk` (versionCode 8). Honest note: detailed realistic-*style* procedural presentation, not photorealism.
-- **v0.5.0 (2026-12-25) — Phase 4 AI & tactics.** Bowling plans from per-batter weakness profiles (short barrage, spin trap, swing probe, yorker attack, leg-side trap, dry-up) with set-up/strike-ball sequences and plan hints in commentary; 7 named fields (slip cordon, attack, balanced, ring, boundary, spin trap, leg trap) chosen by situation and reacting to wagon-wheel scoring zones; user field editor (top-down view, presets, move fielder, change bowler, saved per bowler type); fatigue/stamina model (pace + accuracy decay, no-ball risk) with captain bowling rotation, new-ball bowler choice, part-timers; declaration/follow-on refined by lead + time + pitch wear + bowler fatigue; AI batting intent (leave discipline, set-batter counterattack, tail slog, strike farming, chase/session awareness, advance vs spin); attributes (ratings, form, stamina, left/right match-ups, keeper quality) wired into outcomes; ball-by-ball commentary feed with milestones/partnerships/pitch remarks; HUD win predictor %, partnership, session RR, spell/fatigue, current plan; difficulty rebalanced (Beginner planless, Hard ruthless). Verified: self-test **100/100 PASS** (68 previous + 32 Phase 4: plan selection/sequences, field reaction, fatigue, captain picks, match-up, batting intent/leave, win predictor, declaration/follow-on timing, commentary); Linux player auto-test boots v0.5.0 → stadium/toss/XI → innings 1+2 deliveries (AI plan YorkerAttack + ATTACK field live, commentary feed 19 entries) → save/resume → pause → wagon wheel → scorecard → commentary feed → field editor (SPIN TRAP applied), no exceptions; screenshots `docs/screenshots/v050-hud/field-editor/commentary.png` inspected (HUD text clipping fixed). APK `TestCricket-v0.5.0.apk` (versionCode 7).
-- **v0.4.0 (2026-12-25) — Phase 3 full Test match engine.** Standing user instruction: keep updating until a real game exists, each update more detailed. Toss screen (call, AI pitch-reading choice) + Playing XI; Quick (20 ov/innings), Full (5 days, 90 ov/day) and Custom (10–40 ov/innings) formats, all 4 innings played by the user (bat + bowl); declaration (user + AI), follow-on (200 Full / 80 Quick, user choice or AI logic), innings victory, win by runs/wickets, tie, draw on time expiry; lunch/tea/stumps session cards, day progression, pitch deterioration, new ball (80 ov Full / 15 Quick) with ball-age swing decay; full scorecard (dismissal text, extras breakdown, fall of wickets, partnerships, bowling figures), result + Player of the Match; auto-save after every ball with backup + CONTINUE MATCH resume; field presets (attack/balanced/defend), AI chase aggression + defensive fields; new batter walk-in; HUD lead/target/day-session context. Verified: self-test **68/68 PASS** (31 previous + 37 Phase 3: follow-on, declaration, innings win, chase, win by runs, tie, draw, sessions, new ball, AI logic, save round-trip + corrupt-save fallback, extras/FOW/partnerships); Linux player auto-test boots → stadium select → toss → XI → innings 1 deliveries → save/resume → innings transition → innings 2 deliveries (opposite role) → pause → wagon wheel → scorecard, no exceptions; screenshots `docs/screenshots/v040-menu/toss/xi/scorecard/hud.png` inspected. APK `TestCricket-v0.4.0.apk` (versionCode 6).
-- **v0.3.0 (2026-12-25) — Phase 2 gameplay.** User: "Update kri". Manual RUN/CANCEL running with run-outs (direct hit + collection judged vs batter progress, completed runs count, non-striker run-outs handled); LBW model (pitching outside leg never out, impact outside off + shot offered not out, height/projection checks) with appeal + umpire signals; stumpings vs spin (wide legal, no-ball never); 8 shots with visible footwork (sweep kneel/advance, late cut, pull/hook, on-drive) and shot-vs-length/line suitability; 8 deliveries (yorker, bouncer, slower, arm ball/googly variation) used situationally by AI (new batter/tail get yorkers+bouncers); front-foot no-balls from accuracy meter (AI too), dismissal legality enforced; wagon wheel + pitch map + Manhattan in pause/summary; keeper/slip edge carry, diving boundary saves; Beginner/Normal/Hard difficulty. Verified: self-test **31/31 PASS**; Linux player auto-test boots v0.3.0 → stadium select → match → 7 deliveries with manual RUN presses (runs + wickets resolved, decision self-check all correct) → pause → wagon wheel opens, clean exit, no exceptions; screenshots `docs/screenshots/v030-hud.png`, `v030-wagonwheel.png`, `v030-lbw.png` inspected. APK `TestCricket-v0.3.0.apk` (versionCode 5).
-- **v0.2.0 (2026-12-25)** — User direction: "5 stadiums built Karo Fully realistic phele". Five selectable original stadiums (table above) with stadium-selection screen in the menu flow (live preview on card tap, pitch-trait dots, PLAY HERE), per-stadium architecture (tiers, roof styles: canopy/sail/partial/pergola/slate, pavilion variants incl. clock tower, dome + arches, glass fins, timber), surroundings (city / sea+ships+lighthouse / snow mountains+pines / dunes / brick town+church), mowing patterns, lighting/fog/sky per ground, and pitch character wired into ball physics. Honest note: this is detailed realistic-*style* procedural presentation, not photorealism — no free procedural pipeline produces photographic stadiums. Verified: screenshots of every stadium (wide/broadcast/pitch) + select screen + menu in `docs/screenshots/v020-*.png`, inspected and iterated (grass saturation, fog, roof geometry, dune placement); Linux player auto-test boots → Quick Test → stadium select → previews Harbour then Desert via real cards → PLAY HERE → HUD → live delivery resolves; self-test 9/9; APK `TestCricket-v0.2.0.apk` (32 MB, versionCode 4) aapt + apksigner v2 verified.
-- **v0.1.2 (2026-12-25)** — User reported no menu/controls on phone and asked for the stadium to be built properly first. Stadium rebuilt: checker-mown outfield with procedural grass texture, worn square, detailed pitch (texture, creases, footmarks, stumps/bails, covers, roller), padded red/white boundary rope, 30-yard circle, three crowd-textured tiers with aisles/fascia, roof canopy on columns, flags, floodlight pylons with lamp arrays, sightscreens, fictional ad boards, pavilion with balcony/entrance/clock, media centre, big screen, trees/cityscape/clouds, warm afternoon sun. Crowd is now textured tiers instead of ~936 individual boxes (far fewer objects). Menu/controls: explicit UI material in Resources + UI shaders pinned in Always Included Shaders (same stripping trap as v0.1.0), Input System UI module for native touch, labels no longer block touches, Shot/Bowl panels given proper RectTransforms (controls were mis-anchored), score-bug text overflow fixed, bigger buttons, on-screen tap instructions and HUD hints, v0.1.2 label. Verified visually: menu/HUD/stadium-wide/pitch-close screenshots in `docs/screenshots/v012-*.png` inspected; Linux player auto-test (`-tc-autotest`) boots, clicks Quick Test, HUD shows, delivery goes live, swing resolves; self-test 9/9. Note: the Linux player window hangs on first present under Xvfb/llvmpipe in this VM, so visual proof is Editor RenderTexture screenshots + no-graphics player auto-test; final proof is the phone install.
-- **v0.1.1 (2026-12-25)** — Fixed blue-screen-on-phone bug: all materials are created in code via `Shader.Find("Universal Render Pipeline/Lit")`, but no scene asset referenced that shader, so Unity stripped it from the player build and `new Material(null)` threw in `GameController.Awake` after the camera was created (blue clear colour, no UI). Reproduced exactly in a StandaloneLinux64 player build. Fix: base URP Lit material asset in `Assets/Resources/Materials/URPLitBase.mat` (cloned at runtime) + URP Lit pinned in GraphicsSettings Always Included Shaders; bootstrap reordered camera/UI first with per-stage try/catch and an on-screen error overlay; team-data loading falls back to built-in teams; `link.xml` preserves JSON data types under IL2CPP; EditorBuildSettings now points at `Assets/Scenes/Main.unity`; version label on title screen. Verified: Linux player boots with `TC_BOOT complete`, no exceptions; self-test 9/9.
-- v0.1.0 — Phase 1 prototype (blue screen on device, superseded).
-
-## Known limitations (honest)
-- Commentary is text only (no voice). DRS covers LBW + caught-behind only (no run-out/stumping/catch-carry reviews); ultra-edge spike is modelled, not measured from real audio. Career contracts/selection are a light management layer, not a full life sim.
-- 3D crowd figures are low-poly combined meshes (v0.8.0); quality tiers + FPS counter shipped in v0.11.0, but real on-device frame-rate profiling still needs phone feedback (use Low + 30 FPS cap on weaker phones).
-- Players are stylised-realistic procedural humanoids (v0.7.0), not photoreal character models; animation is blended procedural, not motion capture. Per-player renderer count is high up close, mitigated by distance detail switching; quality tiers mitigate; on-device profiling still pending.
-- LBW/run-out/stumping models are faithful simplifications (DRS tracking from the same projection model, no bat-pad distinction beyond shot-offered, run-out judged at throw arrival).
-- Debug-signed APK for testing; Google Play publishing is out of scope under the $0 budget (developer fee).
-- GitHub remote pending: Muse's GitHub App cannot create repositories (403). Local git history is maintained; creating a private repo + granting App access is a one-time user account action when desired.
-
-## Build (cloud pipeline, $0)
-Unity 6000.3.31f1 headless batchmode. One command:
+```bash
+# self-tests
+Unity -batchmode -nographics -quit -projectPath . -buildTarget Android \
+  -executeMethod FreshCricket.Editor.SelfTest.RunAll -logFile /tmp/selftest.log
+# APK (scripts/build-apk.sh wraps Unity + Gradle for this VM)
+bash scripts/build-apk.sh
 ```
-~/workspace/test-cricket/scripts/build-apk.sh
-```
-(Two-step internally: Unity IL2CPP/export, then Gradle assembleRelease — AGP's prefab step fails if JDK_JAVA_OPTIONS pollutes its stderr, while the Gradle client needs IPv4; the script handles both. Cold build ~28 min on shared CPU, incremental ~2 min. Phase 1 APK: 32 MB, sha256 1e302e5f…)
-Scene is generated repeatably by `BuildScript.GenerateScene`; the world (stadium/players/UI) is built procedurally at runtime by modular scripts under `Assets/Scripts/` (Core, Gameplay, Data, UI, Presentation, Editor).
-Self-test: replace method with `TestCricket.Editor.BuildScript.SelfTest`.
-Screenshots: `docs/screenshots/` (rendered headless under Xvfb software GL).
 
-## Roadmap
-Phase 8 final delivery done in v1.0.0 (identity, modal-bleed fix, regression soak, phone-aspect audit, release notes). Further work only per user direction: more stadiums/teams, deeper career, player/stadium/camera depth, on-device performance pass from phone FPS feedback. Phase 6 (modes/teams/weather/audio/presentation) delivered in v0.9.0. See `docs/PROJECT_BRIEF.md`.
+APK: `Builds/FreshTestCricket-Stage1-v0.1.0.apk` (ARM64, IL2CPP, debug-signed,
+landscape locked, min Android 7.1 / API 25).
 
-## v2.0.0 — 6-system graphics/physics upgrade (2026-12-28)
-Implemented one by one per docs/UPGRADE_6_SYSTEMS_PLAN.md, gameplay untouched:
-1. IK: 2-bone + FABRIK solver, grounded feet, two-handed bat grip, keeper reach.
-2. GPU instancing: crowd/grass/flags via RenderMeshInstanced (3 draw calls,
-   Medium 2,600 crowd + 2,500 grass + 64 flags; High 5,200/6,000/96).
-3. PBR: metallic/smoothness + procedural normal maps (fabric/concrete/
-   leather/skin), skybox IBL reflections.
-4. Volumetric floodlight/sun shafts + rim light + fog depth.
-5. Magnus ball physics: F = k*(omega x v), drag, bounce spin friction.
-6. Cinematic post: dynamic DoF focus (ball/striker), ACES, bloom, motion
-   blur (High+); HUD overlay never blurred.
-Graphics config Low/Medium/High/Ultra in Settings (default Medium, 60 FPS
-target). Self-test 216/216. Screenshots docs/screenshots/v200-*.png.
-
-## v2.1.0 — Player + animation + broadcast upgrade (2026-12-28)
-Weakest core first, gameplay/controls/scoring/HUD loop preserved:
-1. Player anatomy: continuous per-player proportions (shoulder/chest/hip/
-   limb/neck from build + identity), clavicles/neck cords, deltoid heads/
-   tricep, tapered forearm/thigh/shin stacks, glutes/hamstrings/patella/
-   calf heads/Achilles/ankle bones, palm pads + 3-segment fingers/nails,
-   jawline/brow ridge/occiput. Detail LOD distance per quality tier
-   (Low 17m / Medium 26m / High 38m / Ultra 50m).
-2. Kits/equipment: tinted materials now get PBR normal maps (fabric/skin/
-   leather), stitched seams, print outline + front number, sweater rib hem,
-   trouser stripe/pocket, helmet shell PBR + stripe/dial, glove gussets,
-   pad stitching, shoe midsole/scuff, stronger bat grain/edge wear/sticker
-   pinstripe, ball leather normal + polished hemisphere.
-3. Animation: smootherstep/anticipation/follow-through easing in key-pose
-   blends, weight shift + head stabilisation, hip-shoulder separation
-   (batting backlift, bowling gather/follow), run lean/roll/cross-body arm
-   swing, keeper bounce, throw gather, celebration variants, joint-specific
-   blend rates, faster/wider head tracking.
-4. Broadcast: team-colour score bug + LIVE, name-plate kicker + slide-in,
-   diagonal replay/end-of-over wipe, wagon-wheel rings, pitch-map length
-   bands (FULL/GOOD/SHORT) + outlined dots, HUD label shadows.
-5. Stadium: cloud puffs, pitch cracks (wear-scaled), square mowing sheen,
-   sightscreen slats/seams, ad-board dividers/ground shadow.
-6. Performance: shared low-poly sphere/capsule/cylinder meshes replace
-   Unity primitives — headless census triangles 3.58M -> 1.96M (-45%),
-   exact 1.98M tris / 6,824 mesh filters / 7,051 renderers, 3,877 active
-   renderers at Medium broadcast distance, instancing 5,164 instances in
-   3 draw calls. Headless profile: BuildScript.ProfileV210.
-Self-test 230/230. Screenshots docs/screenshots/v210-*.png.
-Honest limits: still procedural stylised-realistic players (not photoreal,
-no mocap), many small part renderers (detail LOD mitigates on Medium),
-phone FPS still needs on-device confirmation.
+Performance target: 30+ FPS on a generic mid-range Android (exact test phone
+model/RAM to be confirmed). Default quality is Low (fast); Medium adds
+dynamic shadows. Use the in-game FPS counter when phone-testing — no device
+FPS has been measured yet.
