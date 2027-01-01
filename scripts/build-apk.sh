@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fresh Test Cricket Stage 2 APK build ($0, cloud). Two steps: Unity IL2CPP export,
+# Fresh Test Cricket v0.3.0 APK build ($0, cloud). Two steps: Unity IL2CPP export,
 # then Gradle assembleRelease (AGP prefab subprocess is sensitive to env pollution).
 set -e
 PIPE="$HOME/workspace/unity-cricket-pipeline"
@@ -36,6 +36,6 @@ env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u al
   org.gradle.launcher.GradleMain "-Dorg.gradle.jvmargs=-Xmx2048m -Djava.net.preferIPv4Stack=true" \
   assembleRelease --offline --no-daemon
 mkdir -p "$PROJ/Builds"
-cp build/outputs/apk/release/launcher-release.apk "$PROJ/Builds/FreshTestCricket-Stage2-v0.2.1.apk"
-echo "APK: $PROJ/Builds/FreshTestCricket-Stage2-v0.2.1.apk"
-ls -la "$PROJ/Builds/FreshTestCricket-Stage2-v0.2.1.apk"
+cp build/outputs/apk/release/launcher-release.apk "$PROJ/Builds/FreshTestCricket-v0.3.0.apk"
+echo "APK: $PROJ/Builds/FreshTestCricket-v0.3.0.apk"
+ls -la "$PROJ/Builds/FreshTestCricket-v0.3.0.apk"

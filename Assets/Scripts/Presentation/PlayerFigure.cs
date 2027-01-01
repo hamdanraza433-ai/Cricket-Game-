@@ -1,3 +1,4 @@
+using FreshCricket.Batting;
 using UnityEngine;
 
 namespace FreshCricket.Presentation
@@ -163,6 +164,75 @@ namespace FreshCricket.Presentation
             if (BatPivot != null)
                 BatPivot.localRotation = Quaternion.Euler(
                     Mathf.Lerp(75f, defend ? -25f : -130f, Mathf.Clamp01(phase * 1.25f)), 0f, 4f);
+        }
+
+        private static float Seg(float phase, float from, float to)
+        {
+            float t = Mathf.Clamp01((phase - from) / Mathf.Max(0.0001f, to - from));
+            return t * t * (3f - 2f * t); // smoothstep blend between keyframes
+        }
+
+        /// <summary>
+        /// Per-stroke procedural animation (v0.3.0): stance -> footwork stride ->
+        /// backlift -> contact (phase 0.55) -> follow-through -> recovery, all
+        /// driven by the stroke's own StrokeDefinition so all 24 strokes move
+        /// differently. Keyframed poses on the low-poly figure — not mocap.
+        /// </summary>
+        public void PoseStroke(StrokeDefinition def, float phase)
+        {
+            float p = Mathf.Clamp01(phase);
+            float strideIn = Seg(p, 0f, 0.35f) * (1f - Seg(p, 0.82f, 1f));
+            float contact = Seg(p, 0.38f, 0.55f);          // downswing into contact
+            float follow = Seg(p, 0.55f, 0.80f);           // contact -> follow-through
+            float recover = Seg(p, 0.82f, 1f);
+            float inShot = Mathf.Max(contact, 1f - recover);
+
+            Hips.localPosition = new Vector3(
+                def.StrideSideM * strideIn,
+                Mathf.Lerp(0.92f, def.HipHeightM, inShot),
+                def.StrideForwardM * strideIn);
+            Torso.localRotation = Quaternion.Euler(
+                Mathf.Lerp(14f, def.TorsoPitchDeg, inShot),
+                Mathf.Lerp(-38f, def.TorsoYawDeg, Mathf.Max(Seg(p, 0.15f, 0.55f), 1f - recover)),
+                def.BatPlaneDeg * 0.06f * contact * (1f - recover));
+            Head.localRotation = Quaternion.Euler(
+                Mathf.Lerp(-6f, def.HeadPitchDeg, inShot),
+                Mathf.Lerp(34f, def.HeadYawDeg, inShot), 0f);
+
+            float shL = Mathf.Lerp(-38f, def.ShoulderLContactDeg, contact);
+            float shR = Mathf.Lerp(-30f, def.ShoulderRContactDeg, contact);
+            shL = Mathf.Lerp(shL, def.ShoulderLContactDeg - 28f, follow);
+            shR = Mathf.Lerp(shR, def.ShoulderRContactDeg - 34f, follow);
+            ShoulderL.localRotation = Quaternion.Euler(Mathf.Lerp(shL, -38f, recover), 0f,
+                                                       18f - def.BatPlaneDeg * 0.12f * contact);
+            ShoulderR.localRotation = Quaternion.Euler(Mathf.Lerp(shR, -30f, recover), 0f,
+                                                       -16f + def.BatPlaneDeg * 0.10f * contact);
+            ElbowL.localRotation = Quaternion.Euler(
+                Mathf.Lerp(Mathf.Lerp(-22f, def.ElbowLContactDeg, contact), -22f, recover), 0f, 0f);
+            ElbowR.localRotation = Quaternion.Euler(
+                Mathf.Lerp(Mathf.Lerp(-30f, def.ElbowRContactDeg, contact), -30f, recover), 0f, 0f);
+
+            bool front = def.StrideForwardM >= 0f;
+            float legSwing = strideIn;
+            HipL.localRotation = Quaternion.Euler(front ? -36f * legSwing : 12f * legSwing, 0f, 5f);
+            HipR.localRotation = Quaternion.Euler(front ? 16f * legSwing : -30f * legSwing, 0f, -5f);
+            KneeL.localRotation = Quaternion.Euler(
+                Mathf.Lerp(16f, front ? 30f : 18f, legSwing), 0f, 0f);
+            KneeR.localRotation = Quaternion.Euler(
+                Mathf.Lerp(12f, front ? 12f : 34f, legSwing), 0f, 0f);
+
+            if (BatPivot != null)
+            {
+                // stance -> backlift (0.38) -> contact (0.55) -> follow (0.80) -> stance
+                float bat = -8f;
+                bat = Mathf.Lerp(bat, def.BackliftBatDeg, Seg(p, 0.08f, 0.38f));
+                bat = Mathf.Lerp(bat, def.ContactBatDeg, contact);
+                bat = Mathf.Lerp(bat, def.FollowThroughBatDeg, follow);
+                bat = Mathf.Lerp(bat, -8f, recover);
+                float batRoll = 6f + def.BatPlaneDeg * 0.55f * contact * (1f - recover);
+                BatPivot.localRotation = Quaternion.Euler(bat, def.DirectionYawDeg * 0.35f * contact,
+                                                          batRoll);
+            }
         }
 
         /// <summary>Bowler run-up cycle; stridePhase advances with distance.</summary>

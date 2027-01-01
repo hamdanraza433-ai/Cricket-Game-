@@ -77,7 +77,9 @@ namespace FreshCricket.Game
         private readonly SwipeGate _swipeGate = new SwipeGate();
         private const int MouseId = -777;
         private const int ImguiId = -888;
-        public const string VersionLabel = "v0.2.1";
+        public const string VersionLabel = "v0.3.0";
+        private StrokeDefinition _currentStroke;   // v0.3.0: selected of the 24 strokes
+        private float _ballSpinRpm;                // spin imparted by the stroke
         // On-screen input diagnostics (v0.2.1): proves what the phone registers.
         private int _diagTouchCount;
         private string _diagLastTouch = "none";
@@ -405,6 +407,8 @@ namespace FreshCricket.Game
             if (_state == State.Live && !_shotTaken
                 && _ballTime >= _traj.TimeToContact - 0.30f)
             {
+                _shotType = ShotType.Loft;      // autoplay shows a lofted stroke
+                _foot = Footwork.FrontFoot;
                 OnSwipe(new SwipeInput.SwipeEvent
                 {
                     Direction = ShotDirection.Cover,
@@ -513,6 +517,27 @@ namespace FreshCricket.Game
         }
 
         /// <summary>Swipe fired (any state): animation immediately, contact only if live.</summary>
+        /// <summary>Incoming ball as the stroke system sees it (line/length/height/pace/movement).</summary>
+        private BallContext CurrentBallContext()
+        {
+            if (_spec == null || _traj == null)
+                return new BallContext
+                {
+                    Band = LengthBand.Good, LengthFromStumps = 7f, ContactX = 0.25f,
+                    ContactHeight = 0.6f, SpeedKmh = 135f, IsSpin = false, MovementMetres = 0f
+                };
+            return new BallContext
+            {
+                Band = _spec.Band,
+                LengthFromStumps = _spec.LengthFromStumps,
+                ContactX = _traj.ContactPos.x,
+                ContactHeight = _traj.ContactPos.y,
+                SpeedKmh = _spec.SpeedKmh,
+                IsSpin = _spec.IsSpin,
+                MovementMetres = Mathf.Abs(_spec.SwingMetres) + Mathf.Abs(_spec.DeviationMetres)
+            };
+        }
+
         private void OnSwipe(SwipeInput.SwipeEvent ev)
         {
             _diagLastSwipe = DirectionLabel(ev.Direction);
@@ -520,6 +545,7 @@ namespace FreshCricket.Game
             _swipeIndicatorUntil = Time.time + 0.9f;
             if (_state == State.Menu) return;
             _lastDir = ev.Direction;
+            _currentStroke = StrokeSystem.Select(_shotType, _foot, ev.Direction, CurrentBallContext());
             _shotAnim = 0f; // batsman moves NOW, whatever the ball is doing
             if (_state != State.Live || _shotTaken) return;
             float errorMs = SwipeInput.TimingErrorMs(ev, _contactAbsTime);
@@ -549,8 +575,11 @@ namespace FreshCricket.Game
         private void TakeShot(ShotDirection dir, float errorMs)
         {
             _shotTaken = true;
-            var result = BattingModel.Resolve(dir, _shotType, _foot, _spec.Band, errorMs,
+            var ballCtx = CurrentBallContext();
+            _currentStroke = StrokeSystem.Select(_shotType, _foot, dir, ballCtx);
+            var result = StrokeSystem.Resolve(_currentStroke, _foot, ballCtx, errorMs,
                                               _spec.Seed * 31 + _ballIndex);
+            _ballSpinRpm = result.SpinRpm;
             _balls++;
             string gradeText = result.Grade == TimingGrade.Miss ? "Miss"
                 : result.Grade + " (" + (errorMs >= 0 ? "+" : "") + Mathf.RoundToInt(errorMs) + " ms)";
@@ -574,7 +603,7 @@ namespace FreshCricket.Game
                     _outcome = "Swing and a miss";
                     _outcomeColor = new Color(1f, 0.8f, 0.4f);
                 }
-                ShowReadout(gradeText);
+                ShowReadout(_currentStroke.Name + "  •  " + gradeText);
                 BeginPlay(PlayPhase.KeeperTake, _ball.transform.position,
                           _traj.VelocityAt(_ballTime));
                 return;
@@ -585,7 +614,7 @@ namespace FreshCricket.Game
             else { _earlyLate++; _streak = 0; }
             _bestStreak = Mathf.Max(_bestStreak, _streak);
             _contactPlayTime = Time.time;
-            ShowReadout(gradeText + "  •  " + dir);
+            ShowReadout(_currentStroke.Name + "  •  " + gradeText);
 
             if (result.Edged)
             {
@@ -597,12 +626,13 @@ namespace FreshCricket.Game
             }
             else
             {
-                _outcome = result.Grade == TimingGrade.Perfect ? "PERFECT — middled it!"
-                         : result.Grade == TimingGrade.Good ? "Good contact"
-                         : result.Grade + " — mistimed";
+                _outcome = _currentStroke.Name + " — " +
+                           (result.Grade == TimingGrade.Perfect ? "PERFECT, middled it!"
+                            : result.Grade == TimingGrade.Good ? "good contact"
+                            : result.Grade.ToString().ToLowerInvariant());
                 _outcomeColor = result.Grade == TimingGrade.Perfect
                     ? new Color(0.45f, 1f, 0.55f) : Color.white;
-                _audio.Bat(_shotType == ShotType.Defend ? 0.55f : 1f);
+                _audio.Bat(0.35f + 0.65f * _currentStroke.Power);
                 BeginPlay(PlayPhase.Chase, _traj.ContactPos, result.ExitVelocity);
                 ChooseChaser();
             }
@@ -968,6 +998,17 @@ namespace FreshCricket.Game
         {
             if (!_freeBall) return;
             _freeVel += Vector3.down * CricketScale.Gravity * dt;
+            // Stroke-imparted spin curves the ball sideways while airborne
+            // (Magnus-style, scaled small so fielding prediction stays sane).
+            if (!_freeBounced && Mathf.Abs(_ballSpinRpm) > 1f)
+            {
+                Vector3 horiz = new Vector3(_freeVel.x, 0f, _freeVel.z);
+                if (horiz.sqrMagnitude > 1f)
+                {
+                    Vector3 side = Vector3.Cross(Vector3.up, horiz.normalized);
+                    _freeVel += side * (_ballSpinRpm * 0.0009f) * dt;
+                }
+            }
             Vector3 p = _ball.transform.position + _freeVel * dt;
             if (p.y < CricketScale.BallRadius)
             {
@@ -1094,7 +1135,11 @@ namespace FreshCricket.Game
             // Face the bowler from the striker's end, face the striker from the far end.
             bool atNearEnd = fig.transform.position.z < CricketScale.PitchLength / 2f;
             fig.transform.rotation = Quaternion.Euler(0f, atNearEnd ? 0f : 180f, 0f);
-            if (isStriker && _shotAnim >= 0f)
+            if (isStriker && _shotAnim >= 0f && _currentStroke != null)
+            {
+                fig.PoseStroke(_currentStroke, Mathf.Clamp01(_shotAnim));
+            }
+            else if (isStriker && _shotAnim >= 0f)
             {
                 float yaw = Mathf.Atan2(BattingModel.DirectionVector(_lastDir).x,
                                         BattingModel.DirectionVector(_lastDir).z) * Mathf.Rad2Deg;
@@ -1109,7 +1154,8 @@ namespace FreshCricket.Game
         {
             if (_shotAnim >= 0f)
             {
-                _shotAnim += dt / 0.75f;
+                float dur = _currentStroke != null ? _currentStroke.AnimDurationSec : 0.75f;
+                _shotAnim += dt / dur;
                 if (_shotAnim >= 1.1f) _shotAnim = -1f;
             }
             bool celebrating = t < _celebrateUntil;

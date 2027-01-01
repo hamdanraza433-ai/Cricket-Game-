@@ -23,7 +23,7 @@ namespace FreshCricket.Core
     public enum LengthBand { Yorker, Full, Good, Short }
     public enum ShotType { Defend, Normal, Loft }
     public enum Footwork { FrontFoot, BackFoot }
-    public enum TimingGrade { Perfect, Good, Early, Late, Miss }
+    public enum TimingGrade { Perfect, Good, Early, Late, Mistimed, Miss }
     /// <summary>Eight swipe directions, clockwise from straight (towards the bowler) for a right-hander.</summary>
     public enum ShotDirection { Straight, Cover, Point, ThirdMan, FineLeg, SquareLeg, Midwicket, LongOn }
     public enum BallOutcome { None, Played, Edged, Bowled, Beaten, BoundaryFour, BoundarySix, Defensive }

@@ -8,7 +8,18 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 ## Stage status
 
-- **Stage 2 — Fielding & Running: DONE (v0.2.1, debug-signed APK, awaiting phone test)**
+- **24-stroke batting system: DONE (v0.3.0, debug-signed APK, awaiting phone test)**
+  - 6 defensive, 6 grounded, 6 lofted front-foot, 6 lofted back-foot strokes,
+    each with its own footwork, bat path, body/head position, contact point,
+    timing window, power, launch angle, spin and rebound (docs/SHOT_SYSTEM.md).
+  - DEFEND = defensive, NORMAL = grounded, LOFT+FRONT = lofted front-foot,
+    LOFT+BACK = lofted back-foot; swipe direction + ball line/length/height
+    select the stroke; readout shows stroke name + timing grade.
+  - Suitability model: wrong stroke for the ball shrinks windows, cuts power
+    and raises edge/mistime risk (documented, tested per stroke).
+  - Procedural per-stroke animations (not mocap). v0.2.1 swipe fix and
+    diagnostics preserved; version label now v0.3.0.
+- **Stage 2 — Fielding & Running: DONE (v0.2.1)**
   - Open-field batting practice vs the seeded bowler (nets cage removed).
   - 11 automatic fielders with Attacking / Balanced / Defensive presets
     (selectable in menu, changeable between balls; fielders visibly move).
@@ -78,12 +89,14 @@ deltaPosition, a second IMGUI event path feeds the same processor with
 de-duplication, input is polled first, shot swing is bigger/longer (0.75 s),
 and the HUD shows version + live touch/swipe diagnostics for screenshots.
 
-## Controls (Stage 2)
+## Controls (v0.3.0)
 
 - **Swipe** anywhere above the buttons: shot direction (up = straight,
   up-right = cover, right = point, down-right = third man, down = fine leg,
   down-left = square leg, left = midwicket, up-left = long on).
-- **DEFEND / NORMAL / LOFT** buttons: shot type and power.
+- **DEFEND / NORMAL / LOFT** + **FRONT/BACK FOOT** select the stroke
+  category (defensive / grounded / lofted front / lofted back); swipe
+  direction picks the stroke — see docs/SHOT_SYSTEM.md. Readout names it.
 - **FRONT FOOT / BACK FOOT**: front foot to yorker/full balls, back foot to
   good/short balls. Wrong foot halves your timing window.
 - Time the swipe as the ball reaches the bat. The batsman swings as soon as
@@ -106,7 +119,7 @@ Unity -batchmode -nographics -quit -projectPath . -buildTarget Android \
 bash scripts/build-apk.sh
 ```
 
-APK: `Builds/FreshTestCricket-Stage2-v0.2.1.apk` (ARM64, IL2CPP, debug-signed,
+APK: `Builds/FreshTestCricket-v0.3.0.apk` (ARM64, IL2CPP, debug-signed,
 landscape locked, min Android 7.1 / API 25).
 
 Performance target: 30+ FPS on a generic mid-range Android (exact test phone

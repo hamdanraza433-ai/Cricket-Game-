@@ -456,6 +456,152 @@ namespace FreshCricket.Editor
             Check(edgeCaught > 150 && edgeCaught < 340,
                   "edge catches usually taken, sometimes dropped (" + edgeCaught + "/400)");
 
+            // --- v0.3.0: 24-stroke batting system, every stroke individually ---
+            {
+                Check(StrokeSystem.All.Length == 24, "24 strokes defined");
+                var names = new System.Collections.Generic.HashSet<string>();
+                int[] perCat = new int[4];
+                foreach (var d in StrokeSystem.All) { names.Add(d.Name); perCat[(int)d.Category]++; }
+                Check(names.Count == 24, "24 unique stroke names");
+                Check(perCat[0] == 6 && perCat[1] == 6 && perCat[2] == 6 && perCat[3] == 6,
+                      "6 strokes per category");
+
+                // Selection inputs that must select each stroke (docs/SHOT_SYSTEM.md).
+                // id, shot, foot, direction, contactX, contactHeight, movement
+                var sel = new object[][]
+                {
+                    new object[]{ StrokeId.ForwardDefensive, ShotType.Defend, Footwork.FrontFoot, ShotDirection.Straight, 0.1f, 0.3f, 0f },
+                    new object[]{ StrokeId.BackwardDefensive, ShotType.Defend, Footwork.BackFoot, ShotDirection.Straight, 0.1f, 0.6f, 0f },
+                    new object[]{ StrokeId.FrontFootSoftHands, ShotType.Defend, Footwork.FrontFoot, ShotDirection.SquareLeg, 0f, 0.3f, 0f },
+                    new object[]{ StrokeId.BackFootSoftHands, ShotType.Defend, Footwork.BackFoot, ShotDirection.SquareLeg, 0f, 0.5f, 0f },
+                    new object[]{ StrokeId.LateDefensive, ShotType.Defend, Footwork.BackFoot, ShotDirection.Straight, 0.2f, 0.5f, 0.3f },
+                    new object[]{ StrokeId.OpenFacedBlock, ShotType.Defend, Footwork.BackFoot, ShotDirection.Point, 0.6f, 0.6f, 0f },
+                    new object[]{ StrokeId.StraightDrive, ShotType.Normal, Footwork.FrontFoot, ShotDirection.Straight, 0f, 0.3f, 0f },
+                    new object[]{ StrokeId.CoverDrive, ShotType.Normal, Footwork.FrontFoot, ShotDirection.Cover, 0.7f, 0.3f, 0f },
+                    new object[]{ StrokeId.OffDrive, ShotType.Normal, Footwork.FrontFoot, ShotDirection.Cover, 0.2f, 0.3f, 0f },
+                    new object[]{ StrokeId.OnDrive, ShotType.Normal, Footwork.FrontFoot, ShotDirection.LongOn, -0.2f, 0.3f, 0f },
+                    new object[]{ StrokeId.SquareCut, ShotType.Normal, Footwork.BackFoot, ShotDirection.Point, 0.7f, 0.9f, 0f },
+                    new object[]{ StrokeId.PullGrounded, ShotType.Normal, Footwork.BackFoot, ShotDirection.SquareLeg, 0f, 0.9f, 0f },
+                    new object[]{ StrokeId.LoftedStraightDrive, ShotType.Loft, Footwork.FrontFoot, ShotDirection.Straight, 0f, 0.4f, 0f },
+                    new object[]{ StrokeId.LoftedCoverDrive, ShotType.Loft, Footwork.FrontFoot, ShotDirection.Cover, 0.7f, 0.4f, 0f },
+                    new object[]{ StrokeId.LoftedOffDrive, ShotType.Loft, Footwork.FrontFoot, ShotDirection.Cover, 0.2f, 0.4f, 0f },
+                    new object[]{ StrokeId.LoftedOnDrive, ShotType.Loft, Footwork.FrontFoot, ShotDirection.LongOn, -0.2f, 0.4f, 0f },
+                    new object[]{ StrokeId.LoftedFlick, ShotType.Loft, Footwork.FrontFoot, ShotDirection.Midwicket, -0.4f, 0.4f, 0f },
+                    new object[]{ StrokeId.InsideOutLoftedDrive, ShotType.Loft, Footwork.FrontFoot, ShotDirection.Cover, -0.3f, 0.4f, 0f },
+                    new object[]{ StrokeId.LoftedPull, ShotType.Loft, Footwork.BackFoot, ShotDirection.SquareLeg, 0f, 0.8f, 0f },
+                    new object[]{ StrokeId.HookShot, ShotType.Loft, Footwork.BackFoot, ShotDirection.FineLeg, 0f, 1.4f, 0f },
+                    new object[]{ StrokeId.LoftedBackFootSquareCut, ShotType.Loft, Footwork.BackFoot, ShotDirection.Point, 0.7f, 0.9f, 0f },
+                    new object[]{ StrokeId.Uppercut, ShotType.Loft, Footwork.BackFoot, ShotDirection.ThirdMan, 0.7f, 1.3f, 0f },
+                    new object[]{ StrokeId.LoftedBackFootPunch, ShotType.Loft, Footwork.BackFoot, ShotDirection.Straight, 0.2f, 0.8f, 0f },
+                    new object[]{ StrokeId.LoftedBackFootLegSide, ShotType.Loft, Footwork.BackFoot, ShotDirection.Midwicket, -0.3f, 0.9f, 0f },
+                };
+                Check(sel.Length == 24, "selection table covers 24 strokes");
+
+                foreach (var row in sel)
+                {
+                    var id = (StrokeId)row[0];
+                    var def = StrokeSystem.Get(id);
+                    var shot = (ShotType)row[1]; var foot = (Footwork)row[2];
+                    var dir = (ShotDirection)row[3];
+                    // Ideal ball for this stroke (midpoint of its ideal ranges).
+                    var ideal = new BallContext
+                    {
+                        Band = def.IdealLengthMaxM < 6f ? LengthBand.Full
+                             : def.IdealLengthMinM > 6f ? LengthBand.Short : LengthBand.Good,
+                        LengthFromStumps = (def.IdealLengthMinM + def.IdealLengthMaxM) / 2f,
+                        ContactX = (float)row[4],
+                        ContactHeight = (float)row[5],
+                        SpeedKmh = 140f, IsSpin = false, MovementMetres = (float)row[6]
+                    };
+                    // 1 selection mapping
+                    Check(StrokeSystem.Select(shot, foot, dir, ideal).Id == id,
+                          def.Name + ": selection mapping");
+                    // 2 footwork direction matches preferred foot
+                    Check(def.PreferredFoot == Footwork.FrontFoot
+                              ? def.StrideForwardM > 0.25f && def.WeightShift > 0.4f
+                              : def.StrideForwardM < -0.05f && def.WeightShift < -0.2f,
+                          def.Name + ": footwork/weight shift");
+                    // 3 pose distinctness vs every other stroke
+                    float minDist = float.MaxValue;
+                    foreach (var other in StrokeSystem.All)
+                    {
+                        if (other.Id == id) continue;
+                        var sigA = def.PoseSignature(); var sigB = other.PoseSignature();
+                        float sum = 0f;
+                        for (int k = 0; k < sigA.Length; k++) sum += (sigA[k] - sigB[k]) * (sigA[k] - sigB[k]);
+                        minDist = Mathf.Min(minDist, Mathf.Sqrt(sum));
+                    }
+                    Check(minDist > 12f, def.Name + ": pose distinct (min " + minDist.ToString("0") + ")");
+                    // 4 timing: perfect at 0, window edge honoured
+                    float suit = StrokeSystem.Suitability(def, ideal);
+                    Check(StrokeSystem.GradeStroke(def, foot, ideal, 0f, suit) == TimingGrade.Perfect,
+                          def.Name + ": 0ms perfect");
+                    float scale = StrokeSystem.WindowScaleFor(def, foot, ideal, suit);
+                    Check(StrokeSystem.GradeStroke(def, foot, ideal,
+                              BattingModel.PerfectWindowMs * scale + 6f, suit) != TimingGrade.Perfect,
+                          def.Name + ": perfect window edge");
+                    Check(StrokeSystem.GradeStroke(def, foot, ideal, 400f, suit) == TimingGrade.Miss,
+                          def.Name + ": 400ms miss");
+                    // 5 suitability: right ball high, wrong ball much lower
+                    var wrong = ideal;
+                    if (def.IdealLengthMinM >= 5.5f)
+                    { wrong.LengthFromStumps = 0.8f; wrong.ContactHeight = 0.15f; wrong.Band = LengthBand.Yorker; }
+                    else
+                    { wrong.LengthFromStumps = 10.5f; wrong.ContactHeight = 1.5f; wrong.Band = LengthBand.Short; }
+                    wrong.ContactX = def.IdealLineMinM > 0.2f ? -0.7f : 0.9f;
+                    float suitWrong = StrokeSystem.Suitability(def, wrong);
+                    Check(suit > 0.80f, def.Name + ": suitable ball scores high (" + suit.ToString("0.00") + ")");
+                    Check(suitWrong < suit - 0.25f,
+                          def.Name + ": wrong ball penalised (" + suitWrong.ToString("0.00") + ")");
+                    // 6 resolve well-timed: contact, launch, speed, direction
+                    var res = StrokeSystem.Resolve(def, foot, ideal, 0f, 4242);
+                    Check(!res.Edged && res.Grade == TimingGrade.Perfect,
+                          def.Name + ": perfect contact, no edge");
+                    Check(res.ContactPoint.y > 0.15f && res.ContactPoint.y < 1.5f &&
+                          res.ContactPoint.z > 0.3f && res.ContactPoint.z < 1.75f,
+                          def.Name + ": contact point plausible");
+                    if (def.Category == StrokeCategory.Grounded)
+                        Check(res.LaunchAngleDeg <= 4f, def.Name + ": grounded launch " + res.LaunchAngleDeg.ToString("0.0"));
+                    else if (def.Category == StrokeCategory.Defensive)
+                        Check(res.ExitSpeedMs < 7f && res.LaunchAngleDeg <= 1f,
+                              def.Name + ": dead rebound " + res.ExitSpeedMs.ToString("0.0") + " m/s");
+                    else
+                        Check(res.LaunchAngleDeg >= 25f && res.ExitSpeedMs > 24f,
+                              def.Name + ": lofted launch " + res.LaunchAngleDeg.ToString("0") +
+                              "deg " + res.ExitSpeedMs.ToString("0") + " m/s");
+                    float yaw = Mathf.Atan2(res.ExitVelocity.x, res.ExitVelocity.z) * Mathf.Rad2Deg;
+                    float yawDiff = Mathf.Abs(Mathf.DeltaAngle(yaw, def.DirectionYawDeg));
+                    Check(yawDiff < 25f, def.Name + ": exit direction " + yaw.ToString("0") + "deg");
+                    // 7 mistimed/wrong-ball contact degrades outcome
+                    var bad = StrokeSystem.Resolve(def, foot, wrong, 120f, 777);
+                    Check(bad.Grade == TimingGrade.Mistimed || bad.Grade == TimingGrade.Miss ||
+                          bad.ExitSpeedMs < res.ExitSpeedMs,
+                          def.Name + ": wrong ball/timing degrades (" + bad.Grade + ")");
+                }
+
+                // Defensive rebound ordering: soft hands < normal < open-faced deflection.
+                float soft = StrokeSystem.Get(StrokeId.FrontFootSoftHands).ExitSpeedMs;
+                float normal = StrokeSystem.Get(StrokeId.ForwardDefensive).ExitSpeedMs;
+                float open = StrokeSystem.Get(StrokeId.OpenFacedBlock).ExitSpeedMs;
+                Check(soft < normal && normal < open, "defensive rebound soft<normal<open-faced");
+                // Defensive windows wider than hook/uppercut.
+                Check(StrokeSystem.Get(StrokeId.ForwardDefensive).WindowScale >
+                      StrokeSystem.Get(StrokeId.HookShot).WindowScale &&
+                      StrokeSystem.Get(StrokeId.BackwardDefensive).WindowScale >
+                      StrokeSystem.Get(StrokeId.Uppercut).WindowScale,
+                      "defensive timing windows wider than hook/uppercut");
+                // Hook/uppercut need pace + height: slow full ball is unsuitable.
+                var slowFull = new BallContext
+                {
+                    Band = LengthBand.Full, LengthFromStumps = 4f, ContactX = 0.2f,
+                    ContactHeight = 0.3f, SpeedKmh = 85f, IsSpin = true, MovementMetres = 0.2f
+                };
+                Check(StrokeSystem.Suitability(StrokeSystem.Get(StrokeId.HookShot), slowFull) < 0.35f,
+                      "hook vs slow full ball unsuitable");
+                Check(StrokeSystem.Suitability(StrokeSystem.Get(StrokeId.Uppercut), slowFull) < 0.35f,
+                      "uppercut vs slow full ball unsuitable");
+            }
+
             // Fictional teams sanity.
             var teams = FictionalTeams.All();
             Check(teams.Length >= 4 && teams[0].Squad.Length == 15, "fictional squads present");
