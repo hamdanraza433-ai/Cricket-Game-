@@ -8,7 +8,31 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 ## Stage status
 
-- **Stage 1 — Batting nets: DONE (v0.1.0, debug-signed APK, awaiting phone test)**
+- **Stage 2 — Fielding & Running: DONE (v0.2.0, debug-signed APK, awaiting phone test)**
+  - Open-field batting practice vs the seeded bowler (nets cage removed).
+  - 11 automatic fielders with Attacking / Balanced / Defensive presets
+    (selectable in menu, changeable between balls; fielders visibly move).
+    Named Test positions: slips/gully in Attacking, boundary riders in Defensive.
+  - Nearest fielder by time-to-intercept chases, picks up and throws to the
+    correct end (the end whose incoming batter is furthest from safety;
+    keeper/bowler back up). Throws can break the stumps for run-outs, judged
+    on actual batter positions (dead tie = safe).
+  - Catches: outfield catch window 1.35 m / 0.25-2.6 m airborne after 0.65 s
+    reaction; keeper/slip edge catches by a documented distance/speed chance
+    formula — drops only happen through that formula.
+  - RUN / CANCEL RUN buttons: both batters run the 17.68 m crease-to-crease,
+    queue extra runs, cancel sends them back, strike swaps on odd runs.
+    Boundary 4 (after bounce) / 6 (on the full) from trajectory; boundary
+    allowance replaces runs run, never double-counted. Practice score HUD
+    (runs/wickets/balls/last ball) — this is NOT full Laws yet.
+  - Swipe bug fix from Stage 1 phone test ("batsman hilta hi nahi"): swipes
+    are now detected in any state and the shot animation plays immediately;
+    timing is measured at threshold crossing minus 40 ms allowance, threshold
+    lowered to 3.5% of screen height, on-screen SWIPE indicator shows input
+    registering. Swings >350 ms before contact are practice swings.
+  - Fielder animations: idle, chase, pick up, throw, catch, celebration.
+    Synthesized throw/catch/celebration sounds added.
+- **Stage 1 — Batting nets: DONE (v0.1.0)**
   - Exact scale: pitch 20.12 m stump-to-stump, stumps 0.71 × 0.23 m, creases
     1.22 m, ball radius 0.036 m, boundary rope at 68 m (spec band 65–75 m).
   - Seeded net bowler: pace 120–145 km/h (outswing, inswing, bouncer, yorker,
@@ -32,8 +56,6 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 ### Not yet built (honest list)
 
-- Stage 2: fielding (11 automatic, presets, chase/catch/throw), running
-  between wickets, Run / Cancel-run buttons, run-outs.
 - Stage 3: player bowling (delivery pick, drag marker, release meter,
   no-ball/wide accuracy), match AI (Easy/Medium/Hard).
 - Stage 4: full Laws engine (overs, extras, all dismissals incl. LBW),
@@ -45,7 +67,7 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 Architecture and the full spec→stage map: `docs/ARCHITECTURE.md`.
 
-## Controls (Stage 1)
+## Controls (Stage 2)
 
 - **Swipe** anywhere above the buttons: shot direction (up = straight,
   up-right = cover, right = point, down-right = third man, down = fine leg,
@@ -53,8 +75,11 @@ Architecture and the full spec→stage map: `docs/ARCHITECTURE.md`.
 - **DEFEND / NORMAL / LOFT** buttons: shot type and power.
 - **FRONT FOOT / BACK FOOT**: front foot to yorker/full balls, back foot to
   good/short balls. Wrong foot halves your timing window.
-- Time the swipe as the ball reaches the bat. Desktop/editor fallback:
-  arrow keys or WASD combinations.
+- Time the swipe as the ball reaches the bat. The batsman swings as soon as
+  you swipe; a SWIPE indicator confirms the direction registered.
+- **RUN / CANCEL RUN** after contact: run between wickets / send batters back.
+- **FIELD** button (top right) cycles Attacking/Balanced/Defensive between balls.
+- Desktop/editor fallback: arrow keys/WASD = swipe, R = run, C = cancel.
 
 ## Build (cloud, $0)
 
@@ -70,7 +95,7 @@ Unity -batchmode -nographics -quit -projectPath . -buildTarget Android \
 bash scripts/build-apk.sh
 ```
 
-APK: `Builds/FreshTestCricket-Stage1-v0.1.0.apk` (ARM64, IL2CPP, debug-signed,
+APK: `Builds/FreshTestCricket-Stage2-v0.2.0.apk` (ARM64, IL2CPP, debug-signed,
 landscape locked, min Android 7.1 / API 25).
 
 Performance target: 30+ FPS on a generic mid-range Android (exact test phone

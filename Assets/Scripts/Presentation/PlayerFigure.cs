@@ -199,6 +199,81 @@ namespace FreshCricket.Presentation
             KneeR.localRotation = Quaternion.Euler(Mathf.Lerp(20f, 42f, p), 0f, 0f);
         }
 
+        /// <summary>Fielder chase / batter running between wickets: sprint cycle, bat carried low.</summary>
+        public void PoseFieldRun(float stridePhase)
+        {
+            PoseRunUp(stridePhase);
+            Torso.localRotation = Quaternion.Euler(16f, Torso.localRotation.eulerAngles.y, 0f);
+            if (BatPivot != null) BatPivot.localRotation = Quaternion.Euler(24f, 0f, 10f);
+        }
+
+        /// <summary>Bend to pick up the ball: phase 0 = upright, 0.5 = hand at ground, 1 = upright.</summary>
+        public void PosePickup(float phase)
+        {
+            float bend = Mathf.Sin(Mathf.Clamp01(phase) * Mathf.PI);
+            Hips.localPosition = new Vector3(0f, 0.98f - bend * 0.34f, 0f);
+            Torso.localRotation = Quaternion.Euler(8f + bend * 52f, 0f, 0f);
+            ShoulderR.localRotation = Quaternion.Euler(-bend * 78f, 0f, -10f);
+            ElbowR.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            ShoulderL.localRotation = Quaternion.Euler(bend * 30f, 0f, 12f);
+            ElbowL.localRotation = Quaternion.Euler(-20f, 0f, 0f);
+            HipL.localRotation = Quaternion.Euler(-bend * 36f, 0f, 4f);
+            HipR.localRotation = Quaternion.Euler(bend * 18f, 0f, -4f);
+            KneeL.localRotation = Quaternion.Euler(10f + bend * 44f, 0f, 0f);
+            KneeR.localRotation = Quaternion.Euler(10f + bend * 20f, 0f, 0f);
+        }
+
+        /// <summary>Overarm throw: phase 0 = wind-up, 0.55 = release, 1 = follow-through.</summary>
+        public void PoseThrow(float phase)
+        {
+            float p = Mathf.Clamp01(phase);
+            Hips.localPosition = new Vector3(0f, 1.0f - p * 0.06f, 0f);
+            Torso.localRotation = Quaternion.Euler(Mathf.Lerp(-4f, 24f, p), Mathf.Lerp(-34f, 22f, p), 0f);
+            float arm = p < 0.55f ? Mathf.Lerp(40f, 165f, p / 0.55f)
+                                  : Mathf.Lerp(165f, -95f, (p - 0.55f) / 0.45f);
+            ShoulderR.localRotation = Quaternion.Euler(arm, 0f, -16f);
+            ElbowR.localRotation = Quaternion.Euler(p < 0.55f ? -70f : -8f, 0f, 0f);
+            ShoulderL.localRotation = Quaternion.Euler(Mathf.Lerp(-95f, 25f, p), 0f, 18f);
+            ElbowL.localRotation = Quaternion.Euler(-28f, 0f, 0f);
+            HipL.localRotation = Quaternion.Euler(Mathf.Lerp(-30f, -14f, p), 0f, 3f);
+            HipR.localRotation = Quaternion.Euler(Mathf.Lerp(22f, -28f, p), 0f, -3f);
+            KneeL.localRotation = Quaternion.Euler(16f, 0f, 0f);
+            KneeR.localRotation = Quaternion.Euler(Mathf.Lerp(14f, 38f, p), 0f, 0f);
+        }
+
+        /// <summary>Two-handed catch: phase 0 = hands ready, 1 = ball pouched to chest.</summary>
+        public void PoseCatch(float phase)
+        {
+            float p = Mathf.Clamp01(phase);
+            Hips.localPosition = new Vector3(0f, 0.98f - p * 0.10f, 0f);
+            Torso.localRotation = Quaternion.Euler(Mathf.Lerp(2f, 16f, p), 0f, 0f);
+            float reach = Mathf.Lerp(-88f, -34f, p);
+            ShoulderL.localRotation = Quaternion.Euler(reach, 0f, Mathf.Lerp(4f, 16f, p));
+            ShoulderR.localRotation = Quaternion.Euler(reach, 0f, Mathf.Lerp(-4f, -16f, p));
+            ElbowL.localRotation = Quaternion.Euler(Mathf.Lerp(-6f, -58f, p), 0f, 0f);
+            ElbowR.localRotation = Quaternion.Euler(Mathf.Lerp(-6f, -58f, p), 0f, 0f);
+            HipL.localRotation = Quaternion.Euler(-10f, 0f, 5f);
+            HipR.localRotation = Quaternion.Euler(8f, 0f, -5f);
+            KneeL.localRotation = Quaternion.Euler(14f + p * 18f, 0f, 0f);
+            KneeR.localRotation = Quaternion.Euler(14f + p * 18f, 0f, 0f);
+        }
+
+        /// <summary>Wicket celebration: arms up, small jumps.</summary>
+        public void PoseCelebrate(float time)
+        {
+            float jump = Mathf.Abs(Mathf.Sin(time * 5.2f)) * 0.16f;
+            Hips.localPosition = new Vector3(0f, 0.98f + jump, 0f);
+            Torso.localRotation = Quaternion.Euler(-6f, Mathf.Sin(time * 2.6f) * 14f, 0f);
+            ShoulderL.localRotation = Quaternion.Euler(-168f, 0f, 24f);
+            ShoulderR.localRotation = Quaternion.Euler(-168f, 0f, -24f);
+            ElbowL.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            ElbowR.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            HipL.localRotation = Quaternion.Euler(-14f, 0f, 8f);
+            HipR.localRotation = Quaternion.Euler(10f, 0f, -8f);
+            KneeL.localRotation = Quaternion.Euler(22f, 0f, 0f);
+            KneeR.localRotation = Quaternion.Euler(22f, 0f, 0f);
+        }
+
         public void PoseKeeper(float time, float takePhase)
         {
             float crouch = 1f - Mathf.Clamp01(takePhase);

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FreshCricket.Presentation
 {
     /// <summary>
-    /// Builds the whole Stage 1 environment procedurally at runtime (no binary assets,
+    /// Builds the whole environment (Stage 2: open field, nets cage optional) procedurally at runtime (no binary assets,
     /// so the GitHub repo builds from a clean text checkout). Stylised low-poly, original.
     /// </summary>
     public static class SceneBuilder
@@ -54,7 +54,7 @@ namespace FreshCricket.Presentation
             return go;
         }
 
-        public static Transform BuildGround()
+        public static Transform BuildGround(bool netsCage = true)
         {
             var root = new GameObject("Ground").transform;
             var grassA = Mat(new Color(0.13f, 0.38f, 0.15f));
@@ -104,6 +104,8 @@ namespace FreshCricket.Presentation
                 s.transform.localRotation = Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
             }
 
+            if (netsCage)
+            {
             // Practice nets cage around the pitch (Stage 1 is batting nets).
             var netMat = new Material(Shader.Find("Sprites/Default"));
             netMat.color = new Color(0.08f, 0.32f, 0.14f, 0.20f);
@@ -125,6 +127,8 @@ namespace FreshCricket.Presentation
             for (float z = cageBack; z <= cageFront; z += 4.75f)
                 foreach (float x in new[] { -cageHalfW, cageHalfW })
                     Cyl(root, "NetPole", new Vector3(x, cageH / 2f, z), 0.035f, cageH, poleMat);
+
+            }
 
             // Simple original low-poly stands + trees beyond the boundary.
             var standMat = Mat(new Color(0.45f, 0.52f, 0.66f));

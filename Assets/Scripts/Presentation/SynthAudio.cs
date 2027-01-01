@@ -7,7 +7,7 @@ namespace FreshCricket.Presentation
     public class SynthAudio : MonoBehaviour
     {
         private AudioSource _src;
-        private AudioClip _bat, _bounce, _stumps, _edge, _crowd, _whoosh;
+        private AudioClip _bat, _bounce, _stumps, _edge, _crowd, _whoosh, _throw, _catch, _celebrate;
 
         private void Awake()
         {
@@ -27,6 +27,17 @@ namespace FreshCricket.Presentation
                 (float)(rnd.NextDouble() * 2 - 1) * Mathf.Exp(-t * 90f) * 0.35f);
             _whoosh = Make(0.22f, (t, rnd) =>
                 (float)(rnd.NextDouble() * 2 - 1) * Mathf.Sin(t / 0.22f * Mathf.PI) * 0.18f);
+            _throw = Make(0.30f, (t, rnd) =>
+                (float)(rnd.NextDouble() * 2 - 1) * Mathf.Sin(Mathf.Clamp01(t / 0.30f) * Mathf.PI) * 0.26f);
+            _catch = Make(0.18f, (t, rnd) =>
+                Mathf.Sin(t * 2f * Mathf.PI * 150f) * Mathf.Exp(-t * 34f) * 0.85f +
+                (float)(rnd.NextDouble() * 2 - 1) * Mathf.Exp(-t * 110f) * 0.30f);
+            _celebrate = Make(1.4f, (t, rnd) =>
+            {
+                float env = Mathf.Sin(Mathf.Clamp01(t / 1.4f) * Mathf.PI);
+                float cheer = Mathf.Sin(t * 2f * Mathf.PI * (520f + 180f * Mathf.Sin(t * 9f))) * 0.10f;
+                return ((float)(rnd.NextDouble() * 2 - 1) * 0.20f + cheer) * env;
+            });
             _crowd = Make(1.6f, (t, rnd) =>
             {
                 float env = Mathf.Sin(Mathf.Clamp01(t / 1.6f) * Mathf.PI);
@@ -58,5 +69,8 @@ namespace FreshCricket.Presentation
         public void Stumps() { _src.PlayOneShot(_stumps, 1f); }
         public void Whoosh() { _src.PlayOneShot(_whoosh, 0.8f); }
         public void Crowd() { _src.PlayOneShot(_crowd, 0.9f); }
+        public void Throw() { _src.PlayOneShot(_throw, 0.9f); }
+        public void Catch() { _src.PlayOneShot(_catch, 1f); }
+        public void Celebrate() { _src.PlayOneShot(_celebrate, 0.95f); }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using FreshCricket.Ball;
 using FreshCricket.Batting;
 using FreshCricket.Core;
+using FreshCricket.Fielding;
 using UnityEditor;
 using UnityEngine;
 
@@ -185,6 +186,221 @@ namespace FreshCricket.Editor
                 if (r.Edged) edges++;
             }
             Check(edges > 20 && edges < 220, "late+wrong-foot edges sometimes (" + edges + "/400)");
+
+
+            // --- Stage 2: swipe input through the real processor (phone bug fix) ---
+            // Simulated touch stream: down -> moves -> up, with timestamps.
+            float H = 1080f; // landscape phone height px
+            Check(SwipeInput.ThresholdPixels(H) < 50f, "swipe threshold phone-friendly");
+            {
+                var sw = new SwipeInput();
+                SwipeInput.SwipeEvent ev;
+                sw.PointerDown(1, new Vector2(960f, 300f), 10.00f);
+                bool early = sw.PointerMove(1, new Vector2(965f, 320f), 10.03f, H, out ev);
+                bool fired = sw.PointerMove(1, new Vector2(975f, 420f), 10.08f, H, out ev);
+                float crossAt = ev.CrossTime;
+                bool again = sw.PointerMove(1, new Vector2(980f, 520f), 10.12f, H, out ev);
+                sw.PointerUp(1);
+                Check(!early && fired && !again, "swipe fires once at threshold crossing");
+                Check(ev.Direction == ShotDirection.Straight, "simulated swipe up = straight");
+                Near(crossAt, 10.08f, 0.001f, "crossing time recorded");
+            }
+            {
+                // All 8 directions via simulated streams.
+                var dirs = new[]
+                {
+                    new Vector2(0f, 200f), new Vector2(150f, 150f), new Vector2(200f, 0f),
+                    new Vector2(150f, -150f), new Vector2(0f, -200f), new Vector2(-150f, -150f),
+                    new Vector2(-200f, 0f), new Vector2(-150f, 150f),
+                };
+                var expect = new[]
+                {
+                    ShotDirection.Straight, ShotDirection.Cover, ShotDirection.Point,
+                    ShotDirection.ThirdMan, ShotDirection.FineLeg, ShotDirection.SquareLeg,
+                    ShotDirection.Midwicket, ShotDirection.LongOn,
+                };
+                bool allOk = true;
+                for (int i = 0; i < 8; i++)
+                {
+                    var sw = new SwipeInput();
+                    SwipeInput.SwipeEvent ev;
+                    sw.PointerDown(7, new Vector2(960f, 540f), 20f);
+                    if (!sw.PointerMove(7, new Vector2(960f, 540f) + dirs[i], 20.07f, H, out ev)
+                        || ev.Direction != expect[i]) allOk = false;
+                    sw.PointerUp(7);
+                }
+                Check(allOk, "simulated swipes cover all 8 directions");
+            }
+            {
+                // Timing through processor: contact at t=30.000. Crossing at +40ms
+                // allowance point grades Perfect; early/late streams grade Early/Late.
+                var sw = new SwipeInput();
+                SwipeInput.SwipeEvent ev;
+                sw.PointerDown(2, new Vector2(500f, 300f), 29.96f);
+                sw.PointerMove(2, new Vector2(500f, 430f), 30.04f, H, out ev);
+                float errPerfect = SwipeInput.TimingErrorMs(ev, 30.0f);
+                Check(BattingModel.Grade(errPerfect, true) == TimingGrade.Perfect,
+                      "swipe crossing at contact+allowance = Perfect (" + errPerfect + "ms)");
+                Check(!SwipeInput.IsPracticeSwing(ev, 30.0f), "well-timed swipe is not practice");
+                sw.PointerDown(3, new Vector2(500f, 300f), 29.80f);
+                sw.PointerMove(3, new Vector2(500f, 430f), 29.90f, H, out ev);
+                float errEarly = SwipeInput.TimingErrorMs(ev, 30.0f);
+                Check(BattingModel.Grade(errEarly, true) == TimingGrade.Early,
+                      "early swipe stream grades Early (" + errEarly + "ms)");
+                sw.PointerDown(4, new Vector2(500f, 300f), 30.06f);
+                sw.PointerMove(4, new Vector2(500f, 430f), 30.14f, H, out ev);
+                float errLate = SwipeInput.TimingErrorMs(ev, 30.0f);
+                Check(BattingModel.Grade(errLate, true) == TimingGrade.Late,
+                      "late swipe stream grades Late (" + errLate + "ms)");
+                // Run-up swipe (1 s before contact): fires (animation) but is practice.
+                sw.PointerDown(5, new Vector2(500f, 300f), 28.95f);
+                bool firedRunUp = sw.PointerMove(5, new Vector2(500f, 430f), 29.0f, H, out ev);
+                Check(firedRunUp && SwipeInput.IsPracticeSwing(ev, 30.0f),
+                      "run-up swipe fires as practice swing, not discarded");
+                // Excluded start (on a button) never fires; tiny movement never fires.
+                sw.PointerDown(6, new Vector2(500f, 60f), 31f, excluded: true);
+                Check(!sw.PointerMove(6, new Vector2(500f, 300f), 31.1f, H, out ev),
+                      "swipe starting on button excluded");
+                sw.PointerDown(8, new Vector2(500f, 500f), 32f);
+                Check(!sw.PointerMove(8, new Vector2(505f, 512f), 32.2f, H, out ev),
+                      "tiny movement is not a swipe");
+            }
+
+            // --- Stage 2: field presets ---
+            foreach (FieldPreset preset in Enum.GetValues(typeof(FieldPreset)))
+            {
+                var pos = FieldingModel.Preset(preset);
+                Check(pos.Length == 11, preset + " has 11 fielders");
+                bool inside = true;
+                var names = new System.Collections.Generic.HashSet<string>();
+                foreach (var fp in pos)
+                {
+                    float d = Vector2.Distance(new Vector2(fp.Pos.x, fp.Pos.z),
+                                               new Vector2(0f, CricketScale.PitchLength / 2f));
+                    if (d >= CricketScale.BoundaryRadius) inside = false;
+                    names.Add(fp.Name);
+                }
+                Check(inside, preset + " all fielders inside 68m boundary");
+                Check(names.Count == 11 && pos[0].Name == "Bowler" && pos[1].Name == "Keeper",
+                      preset + " named positions incl bowler+keeper");
+            }
+            Check(FieldingModel.CloseCatcherCount(FieldPreset.Attacking) >
+                  FieldingModel.CloseCatcherCount(FieldPreset.Defensive),
+                  "attacking has more close catchers than defensive");
+            Check(FieldingModel.CloseCatcherCount(FieldPreset.Attacking) >= 3,
+                  "attacking has slips+gully");
+
+            // --- Stage 2: chaser selection by time-to-intercept ---
+            {
+                // Ball moving towards the farther fielder: he intercepts sooner
+                // than the nearer fielder behind the ball.
+                var fielders = new[]
+                {
+                    new Vector3(0f, 0f, 10f),   // near ball start, behind it
+                    new Vector3(30f, 0f, 10f),  // far, ball heading to him
+                };
+                int chaser = FieldingModel.ChooseChaser(fielders, new Vector3(4f, 0f, 10f),
+                                                        new Vector3(18f, 0f, 0f));
+                Check(chaser == 1, "chaser chosen by intercept time, not raw distance");
+                float tNear = FieldingModel.TimeToIntercept(fielders[0], new Vector3(4f, 0f, 10f),
+                                                            new Vector3(18f, 0f, 0f));
+                float tFar = FieldingModel.TimeToIntercept(fielders[1], new Vector3(4f, 0f, 10f),
+                                                           new Vector3(18f, 0f, 0f));
+                Check(tFar < tNear, "intercept times ordered correctly");
+                // Stationary ball: closest wins.
+                int chaser2 = FieldingModel.ChooseChaser(fielders, new Vector3(6f, 0f, 10f),
+                                                         Vector3.zero);
+                Check(chaser2 == 0, "stationary ball: nearest fielder chases");
+            }
+
+            // --- Stage 2: throw target end ---
+            {
+                float near = FieldingModel.CreaseZ(PitchEnd.BatterEnd);   // 1.22
+                float far = FieldingModel.CreaseZ(PitchEnd.BowlerEnd);    // 18.90
+                // A running to far end barely started, B nearly home: throw far.
+                Check(FieldingModel.ChooseThrowEnd(true, 3f, PitchEnd.BowlerEnd,
+                                                   2f, PitchEnd.BatterEnd) == PitchEnd.BowlerEnd,
+                      "throw to end of batter furthest from safety");
+                // Reverse: B far from home.
+                Check(FieldingModel.ChooseThrowEnd(true, 17f, PitchEnd.BowlerEnd,
+                                                   14f, PitchEnd.BatterEnd) == PitchEnd.BatterEnd,
+                      "throw target flips with vulnerability");
+                // Nobody running: return to keeper.
+                Check(FieldingModel.ChooseThrowEnd(false, near, PitchEnd.BowlerEnd,
+                                                   far, PitchEnd.BatterEnd) == PitchEnd.BatterEnd,
+                      "no run: ball returned to keeper end");
+                Check(FieldingModel.IsSafeAtEnd(near, PitchEnd.BatterEnd)
+                      && !FieldingModel.IsSafeAtEnd(near + 0.5f, PitchEnd.BatterEnd)
+                      && FieldingModel.IsSafeAtEnd(far, PitchEnd.BowlerEnd)
+                      && !FieldingModel.IsSafeAtEnd(far - 0.5f, PitchEnd.BowlerEnd),
+                      "crease safety boundaries exact");
+            }
+
+            // --- Stage 2: run-out timing margins ---
+            Check(FieldingModel.IsRunOut(2.00f, 2.30f), "throw beats batter = run out");
+            Check(!FieldingModel.IsRunOut(2.30f, 2.00f), "batter beats throw = safe");
+            Check(!FieldingModel.IsRunOut(2.15f, 2.15f), "dead tie = safe");
+            Near(FieldingModel.RunDistance, 17.68f, 0.01f, "run distance 17.68m from scale");
+            Check(FieldingModel.TimeToSafety(10f, PitchEnd.BowlerEnd) > 1.2f
+                  && FieldingModel.TimeToSafety(18.95f, PitchEnd.BowlerEnd) == 0f,
+                  "time to safety from mid-pitch / already safe");
+
+            // --- Stage 2: boundary 4 vs 6 ---
+            Check(FieldingModel.BoundaryRuns(67.9f, true) == 0, "inside rope = no boundary");
+            Check(FieldingModel.BoundaryRuns(68f, true) == 4, "crossing after bounce = four");
+            Check(FieldingModel.BoundaryRuns(70f, false) == 6, "crossing on full = six");
+
+            // --- Stage 2: strike swap + running pair ---
+            Check(FieldingModel.StrikerIsAAfterRuns(true, 1) == false, "1 run swaps strike");
+            Check(FieldingModel.StrikerIsAAfterRuns(true, 2) == true, "2 runs keeps strike");
+            Check(FieldingModel.StrikerIsAAfterRuns(true, 3) == false, "3 runs swaps strike");
+            {
+                var pair = new RunnerPair();
+                pair.ResetForBall(true);
+                pair.PressRun();
+                int completed = 0;
+                for (int i = 0; i < 400 && pair.Running; i++)
+                    if (pair.Update(0.05f)) completed++;
+                Check(completed == 1 && pair.CompletedThisBall == 1 && !pair.StrikerIsA,
+                      "one run completes, strike swaps");
+                Near(pair.PosA, FieldingModel.CreaseZ(PitchEnd.BowlerEnd), 0.01f,
+                     "runner grounds beyond far crease");
+                // Queue a second run mid-leg: two complete, strike back.
+                pair.ResetForBall(true);
+                pair.PressRun();
+                pair.Update(0.5f);
+                pair.PressRun(); // queue
+                completed = 0;
+                for (int i = 0; i < 800 && pair.Running; i++)
+                    if (pair.Update(0.05f)) completed++;
+                Check(completed == 2 && pair.StrikerIsA, "queued second run completes");
+                // Cancel mid-run: both return, no run, strike unchanged.
+                pair.ResetForBall(true);
+                pair.PressRun();
+                for (int i = 0; i < 20; i++) pair.Update(0.05f);
+                float midA = pair.PosA;
+                pair.PressCancel();
+                for (int i = 0; i < 400 && pair.Running; i++) pair.Update(0.05f);
+                Check(midA > 4f && pair.CompletedThisBall == 0 && pair.StrikerIsA
+                      && Mathf.Abs(pair.PosA - FieldingModel.CreaseZ(PitchEnd.BatterEnd)) < 0.01f,
+                      "cancel reverses batters, no run counts");
+            }
+
+            // --- Stage 2: catch window + edge model ---
+            Check(FieldingModel.CanCatch(1.35f, 2.6f, false), "catch at radius/height edge");
+            Check(!FieldingModel.CanCatch(1.36f, 1.5f, false), "outside catch radius = no catch");
+            Check(!FieldingModel.CanCatch(0.5f, 2.61f, false), "above catch height = no catch");
+            Check(!FieldingModel.CanCatch(0.5f, 1.5f, true), "bounced ball cannot be caught");
+            Check(!FieldingModel.CanCatch(0.5f, 0.1f, false), "below catch height = no catch");
+            float edgeClose = FieldingModel.EdgeCatchChance(0.3f, 8f);
+            float edgeFar = FieldingModel.EdgeCatchChance(1.5f, 12f);
+            Check(edgeClose > 0.85f && edgeFar < edgeClose && edgeFar >= 0.05f,
+                  "edge catch chance falls with distance/speed");
+            int edgeCaught = 0;
+            for (int i = 0; i < 400; i++)
+                if (FieldingModel.RollEdgeCatch(0.8f, 9f, i * 17 + 3)) edgeCaught++;
+            Check(edgeCaught > 150 && edgeCaught < 340,
+                  "edge catches usually taken, sometimes dropped (" + edgeCaught + "/400)");
 
             // Fictional teams sanity.
             var teams = FictionalTeams.All();
