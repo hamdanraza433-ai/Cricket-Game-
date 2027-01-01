@@ -8,7 +8,7 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 ## Stage status
 
-- **Stage 2 — Fielding & Running: DONE (v0.2.0, debug-signed APK, awaiting phone test)**
+- **Stage 2 — Fielding & Running: DONE (v0.2.1, debug-signed APK, awaiting phone test)**
   - Open-field batting practice vs the seeded bowler (nets cage removed).
   - 11 automatic fielders with Attacking / Balanced / Defensive presets
     (selectable in menu, changeable between balls; fielders visibly move).
@@ -67,6 +67,17 @@ This is a fresh rebuild. The abandoned earlier project is not reused here.
 
 Architecture and the full spec→stage map: `docs/ARCHITECTURE.md`.
 
+## v0.2.1 swipe fix
+
+User phone report on v0.2.0: batsman still did not move on swipe. Causes found:
+huge swipe-exclusion zones covered the natural thumb area, fast swipes with a
+coalesced Began phase had no track, and input was polled last in Update.
+v0.2.1: swipes fire from anywhere except exact button rectangles, fast
+Began->Ended swipes fire on final position, missing tracks recover from
+deltaPosition, a second IMGUI event path feeds the same processor with
+de-duplication, input is polled first, shot swing is bigger/longer (0.75 s),
+and the HUD shows version + live touch/swipe diagnostics for screenshots.
+
 ## Controls (Stage 2)
 
 - **Swipe** anywhere above the buttons: shot direction (up = straight,
@@ -95,7 +106,7 @@ Unity -batchmode -nographics -quit -projectPath . -buildTarget Android \
 bash scripts/build-apk.sh
 ```
 
-APK: `Builds/FreshTestCricket-Stage2-v0.2.0.apk` (ARM64, IL2CPP, debug-signed,
+APK: `Builds/FreshTestCricket-Stage2-v0.2.1.apk` (ARM64, IL2CPP, debug-signed,
 landscape locked, min Android 7.1 / API 25).
 
 Performance target: 30+ FPS on a generic mid-range Android (exact test phone

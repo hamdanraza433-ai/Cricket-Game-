@@ -148,12 +148,12 @@ namespace FreshCricket.Presentation
         public void PoseShot(float phase, float directionYawDeg, bool loft, bool defend, bool frontFoot)
         {
             float swing = Mathf.Sin(Mathf.Clamp01(phase) * Mathf.PI); // 0..1..0 envelope
-            float stride = frontFoot ? 0.34f : -0.22f;
-            Hips.localPosition = new Vector3(0f, 0.92f - swing * 0.05f, stride * swing);
+            float stride = frontFoot ? 0.48f : -0.32f;
+            Hips.localPosition = new Vector3(0f, 0.92f - swing * 0.09f, stride * swing);
             Torso.localRotation = Quaternion.Euler(defend ? 20f : 12f,
-                Mathf.Lerp(-38f, directionYawDeg * 0.55f, Mathf.Clamp01(phase * 1.4f)), 0f);
-            ShoulderL.localRotation = Quaternion.Euler(Mathf.Lerp(-38f, -95f, phase), 0f, 14f);
-            ShoulderR.localRotation = Quaternion.Euler(Mathf.Lerp(-30f, loft ? -150f : -105f, phase), 0f, -12f);
+                Mathf.Lerp(-38f, directionYawDeg * 0.85f, Mathf.Clamp01(phase * 1.4f)), 0f);
+            ShoulderL.localRotation = Quaternion.Euler(Mathf.Lerp(-38f, -125f, phase), 0f, 18f);
+            ShoulderR.localRotation = Quaternion.Euler(Mathf.Lerp(-30f, loft ? -175f : -140f, phase), 0f, -16f);
             ElbowL.localRotation = Quaternion.Euler(Mathf.Lerp(-22f, -8f, phase), 0f, 0f);
             ElbowR.localRotation = Quaternion.Euler(Mathf.Lerp(-30f, -4f, phase), 0f, 0f);
             HipL.localRotation = Quaternion.Euler(frontFoot ? -34f * swing : 10f * swing, 0f, 5f);
@@ -162,7 +162,7 @@ namespace FreshCricket.Presentation
             KneeR.localRotation = Quaternion.Euler(frontFoot ? 10f : 30f * swing, 0f, 0f);
             if (BatPivot != null)
                 BatPivot.localRotation = Quaternion.Euler(
-                    Mathf.Lerp(55f, defend ? -18f : -95f, Mathf.Clamp01(phase * 1.25f)), 0f, 4f);
+                    Mathf.Lerp(75f, defend ? -25f : -130f, Mathf.Clamp01(phase * 1.25f)), 0f, 4f);
         }
 
         /// <summary>Bowler run-up cycle; stridePhase advances with distance.</summary>

@@ -73,7 +73,17 @@ namespace FreshCricket.Game
         private ShotType _shotType = ShotType.Normal;
         private Footwork _foot = Footwork.FrontFoot;
         private readonly SwipeInput _swipe = new SwipeInput();
+        private readonly SwipeInput _imguiSwipe = new SwipeInput();
+        private readonly SwipeGate _swipeGate = new SwipeGate();
         private const int MouseId = -777;
+        private const int ImguiId = -888;
+        public const string VersionLabel = "v0.2.1";
+        // On-screen input diagnostics (v0.2.1): proves what the phone registers.
+        private int _diagTouchCount;
+        private string _diagLastTouch = "none";
+        private string _diagLastSwipe = "none";
+        private Vector2 _diagTouchGuiPos;
+        private float _diagTouchDotUntil = -1f;
 
         // Practice score (not full Laws).
         private int _runs, _wickets, _balls;
@@ -116,6 +126,8 @@ namespace FreshCricket.Game
             Screen.autorotateToPortraitUpsideDown = false;
             Screen.autorotateToLandscapeLeft = true;
             Screen.autorotateToLandscapeRight = true;
+            Input.multiTouchEnabled = true;
+            Input.simulateMouseWithTouches = true; // IMGUI buttons need it; SwipeGate dedupes
             Application.targetFrameRate = 60;
             Application.runInBackground = true;
             QualitySettings.vSyncCount = 0;
@@ -348,6 +360,7 @@ namespace FreshCricket.Game
         private void Update()
         {
             float dt = Time.deltaTime;
+            HandleInput(); // FIRST: an exception later in the frame must not kill input
             if (dt > 0f) _fpsSmooth = Mathf.Lerp(_fpsSmooth, 1f / dt, 0.06f);
             _stateTime += dt;
             float t = Time.time;
@@ -362,6 +375,7 @@ namespace FreshCricket.Game
                 Invoke("QuitApp", 0.6f);
             }
 
+            if (_autoPlay) UpdateAutoPlay(); // before state update: low headless FPS
             switch (_state)
             {
                 case State.Menu: UpdateMenu(dt, t); break;
@@ -371,7 +385,6 @@ namespace FreshCricket.Game
                 case State.Resolved: UpdateResolved(dt); break;
             }
 
-            if (_autoPlay) UpdateAutoPlay();
             UpdateBatterFigures(dt, t);
             UpdateFielderPoses(dt, t);
             UpdateBails(dt);
@@ -381,7 +394,6 @@ namespace FreshCricket.Game
                 _ball.transform.position = holder.transform.position
                     + holder.transform.forward * 0.45f + Vector3.up * 1.15f;
             }
-            HandleInput();
         }
 
         private void QuitApp() { Application.Quit(); }
@@ -391,7 +403,7 @@ namespace FreshCricket.Game
         private void UpdateAutoPlay()
         {
             if (_state == State.Live && !_shotTaken
-                && _ballTime >= _traj.TimeToContact - 0.04f)
+                && _ballTime >= _traj.TimeToContact - 0.30f)
             {
                 OnSwipe(new SwipeInput.SwipeEvent
                 {
@@ -503,6 +515,7 @@ namespace FreshCricket.Game
         /// <summary>Swipe fired (any state): animation immediately, contact only if live.</summary>
         private void OnSwipe(SwipeInput.SwipeEvent ev)
         {
+            _diagLastSwipe = DirectionLabel(ev.Direction);
             _swipeIndicator = "SWIPE: " + DirectionLabel(ev.Direction);
             _swipeIndicatorUntil = Time.time + 0.9f;
             if (_state == State.Menu) return;
@@ -1096,8 +1109,8 @@ namespace FreshCricket.Game
         {
             if (_shotAnim >= 0f)
             {
-                _shotAnim += dt / 0.5f;
-                if (_shotAnim >= 1.15f) _shotAnim = -1f;
+                _shotAnim += dt / 0.75f;
+                if (_shotAnim >= 1.1f) _shotAnim = -1f;
             }
             bool celebrating = t < _celebrateUntil;
             for (int i = 0; i < 11; i++)
@@ -1167,7 +1180,7 @@ namespace FreshCricket.Game
             Vector3 pos = new Vector3(2.1f, 3.4f, 27.5f);
             _cam.transform.position = Vector3.Lerp(_cam.transform.position, pos,
                                                    Mathf.Clamp01(snap));
-            _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 46f, Mathf.Clamp01(snap));
+            _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 38f, Mathf.Clamp01(snap)); // tighter: striker swing unmissable
             _cam.transform.LookAt(new Vector3(-0.1f, 0.75f, 1.5f));
         }
 
@@ -1184,40 +1197,84 @@ namespace FreshCricket.Game
 
         // ---------------- Input ----------------
 
-        private bool IsExcludedStart(Vector2 pos)
+        /// <summary>
+        /// Exact button rectangles (GUI space, origin top-left), mirroring OnGUI.
+        /// v0.2.1: ONLY these exclude a swipe start — the old bottom-strip /
+        /// right-quadrant zones covered the natural thumb-swipe area and ate
+        /// real swipes on the user's phone. Disabled buttons do not exclude.
+        /// </summary>
+        private System.Collections.Generic.List<Rect> ButtonRects()
         {
-            float w = Screen.width, h = Screen.height;
-            if (pos.y < h * 0.16f) return true;                    // bottom button strip
-            if (pos.x > w * 0.68f && pos.y < h * 0.36f) return true; // RUN/CANCEL + foot buttons
-            if (pos.x > w * 0.76f && pos.y > h * 0.78f) return true; // menu/reset/preset corner
-            return false;
+            float w = Screen.width, h = Screen.height, u = h / 720f;
+            float bw = 168f * u, bh = 58f * u, by = h - bh - 14f * u;
+            var rects = new System.Collections.Generic.List<Rect>
+            {
+                new Rect(14f * u, by, bw, bh),                                   // DEFEND
+                new Rect(14f * u + bw + 10f * u, by, bw, bh),                    // NORMAL
+                new Rect(14f * u + (bw + 10f * u) * 2f, by, bw, bh),             // LOFT
+                new Rect(w - 14f * u - bw * 2f - 10f * u, by, bw, bh),           // FRONT FOOT
+                new Rect(w - 14f * u - bw, by, bw, bh),                          // BACK FOOT
+                new Rect(w - 130f * u, 44f * u, 120f * u, 44f * u),              // MENU
+                new Rect(w - 260f * u, 44f * u, 120f * u, 44f * u),              // RESET
+            };
+            if (_state == State.Play)
+            {
+                float ry = by - bh - 12f * u;
+                rects.Add(new Rect(w - 14f * u - bw * 2f - 10f * u, ry, bw, bh)); // RUN
+                rects.Add(new Rect(w - 14f * u - bw, ry, bw, bh));                // CANCEL
+            }
+            if (_state == State.RunUp || _state == State.Resolved)
+                rects.Add(new Rect(w - 520f * u, 44f * u, 250f * u, 44f * u));    // FIELD
+            return rects;
+        }
+
+        /// <param name="touchPos">Legacy-input coords (origin bottom-left).</param>
+        private bool IsExcludedStart(Vector2 touchPos)
+        {
+            var guiPos = new Vector2(touchPos.x, Screen.height - touchPos.y);
+            return SwipeInput.IsInsideAny(guiPos, ButtonRects());
+        }
+
+        /// <summary>Single funnel for every input path; gate dedupes parallels.</summary>
+        private void FireSwipe(SwipeInput.SwipeEvent ev)
+        {
+            if (!_swipeGate.TryFire(Time.time)) return;
+            OnSwipe(ev);
         }
 
         private void HandleInput()
         {
+            _diagTouchCount = Input.touchCount;
             if (_state == State.Menu) return;
             float now = Time.time;
             for (int i = 0; i < Input.touchCount; i++)
             {
                 var touch = Input.GetTouch(i);
+                _diagLastTouch = touch.phase + " (" +
+                    Mathf.RoundToInt(touch.position.x / Mathf.Max(1f, Screen.width) * 100f) + "%," +
+                    Mathf.RoundToInt(touch.position.y / Mathf.Max(1f, Screen.height) * 100f) + "%)";
+                _diagTouchGuiPos = new Vector2(touch.position.x, Screen.height - touch.position.y);
+                _diagTouchDotUntil = now + 0.4f;
                 if (touch.phase == TouchPhase.Began)
                     _swipe.PointerDown(touch.fingerId, touch.position, now,
                                        IsExcludedStart(touch.position));
-                else if (touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary)
+                else
                 {
+                    // Moved/Stationary/Ended/Canceled. Recover a track whose
+                    // Began was coalesced away (fast swipe) from deltaPosition,
+                    // and always test the final position so Began->Ended with
+                    // no Moved still fires.
+                    _swipe.EnsureTrack(touch.fingerId, touch.position, touch.deltaPosition,
+                                       now, IsExcludedStart(touch.position - touch.deltaPosition));
                     SwipeInput.SwipeEvent ev;
                     if (_swipe.PointerMove(touch.fingerId, touch.position, now, Screen.height, out ev))
-                        OnSwipe(ev);
-                }
-                else if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
-                {
-                    SwipeInput.SwipeEvent ev;
-                    if (_swipe.PointerMove(touch.fingerId, touch.position, now, Screen.height, out ev))
-                        OnSwipe(ev);
-                    _swipe.PointerUp(touch.fingerId);
+                        FireSwipe(ev);
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        _swipe.PointerUp(touch.fingerId);
                 }
             }
-            // Mouse uses the identical processor path (desktop/editor + smoke tests).
+            // Mouse uses the identical processor path (desktop/editor; on Android
+            // this is touch emulation — SwipeGate stops double-firing).
             if (Input.GetMouseButtonDown(0))
                 _swipe.PointerDown(MouseId, Input.mousePosition, now,
                                    IsExcludedStart(Input.mousePosition));
@@ -1225,9 +1282,15 @@ namespace FreshCricket.Game
             {
                 SwipeInput.SwipeEvent ev;
                 if (_swipe.PointerMove(MouseId, Input.mousePosition, now, Screen.height, out ev))
-                    OnSwipe(ev);
+                    FireSwipe(ev);
             }
-            if (Input.GetMouseButtonUp(0)) _swipe.PointerUp(MouseId);
+            if (Input.GetMouseButtonUp(0))
+            {
+                SwipeInput.SwipeEvent ev;
+                if (_swipe.PointerMove(MouseId, Input.mousePosition, now, Screen.height, out ev))
+                    FireSwipe(ev);
+                _swipe.PointerUp(MouseId);
+            }
 
             // Keyboard fallback (editor/desktop): arrows/WASD = swipe, R = run, C = cancel.
             float kx = (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D) ? 1f : 0f)
@@ -1236,7 +1299,7 @@ namespace FreshCricket.Game
                      - (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S) ? 1f : 0f);
             if ((kx != 0f || ky != 0f) && Input.anyKeyDown)
             {
-                OnSwipe(new SwipeInput.SwipeEvent
+                FireSwipe(new SwipeInput.SwipeEvent
                 {
                     Direction = BattingModel.DirectionFromSwipe(kx, ky),
                     StartTime = now,
@@ -1246,6 +1309,34 @@ namespace FreshCricket.Game
             }
             if (Input.GetKeyDown(KeyCode.R)) PressRun();
             if (Input.GetKeyDown(KeyCode.C)) PressCancel();
+        }
+
+        /// <summary>
+        /// Second, independent input path: IMGUI mouse/touch-drag events.
+        /// If legacy touch polling ever fails on a device, this still fires;
+        /// SwipeGate ensures one physical swipe counts once.
+        /// </summary>
+        private void HandleImguiInput()
+        {
+            if (_state == State.Menu) return;
+            var e = Event.current;
+            if (e == null) return;
+            if (e.type != EventType.MouseDown && e.type != EventType.MouseDrag
+                && e.type != EventType.MouseUp) return;
+            float now = Time.time;
+            // Event.mousePosition is GUI space (y down); convert to touch space.
+            var pos = new Vector2(e.mousePosition.x, Screen.height - e.mousePosition.y);
+            var delta = new Vector2(e.delta.x, -e.delta.y);
+            if (e.type == EventType.MouseDown)
+                _imguiSwipe.PointerDown(ImguiId, pos, now, IsExcludedStart(pos));
+            else
+            {
+                _imguiSwipe.EnsureTrack(ImguiId, pos, delta, now, IsExcludedStart(pos - delta));
+                SwipeInput.SwipeEvent ev;
+                if (_imguiSwipe.PointerMove(ImguiId, pos, now, Screen.height, out ev))
+                    FireSwipe(ev);
+                if (e.type == EventType.MouseUp) _imguiSwipe.PointerUp(ImguiId);
+            }
         }
 
         private void PressRun()
@@ -1291,6 +1382,7 @@ namespace FreshCricket.Game
 
         private void OnGUI()
         {
+            HandleImguiInput();
             EnsureStyles();
             float w = Screen.width, h = Screen.height;
             float u = h / 720f;
@@ -1317,7 +1409,7 @@ namespace FreshCricket.Game
                           "FRESH TEST CRICKET", _title);
                 _mid.normal.textColor = new Color(0.85f, 0.92f, 1f);
                 GUI.Label(new Rect(w * 0.5f - 350f * u, h * 0.18f, 700f * u, 34f * u),
-                          "Stage 2 — Fielding & Running  •  v0.2.0", _mid);
+                          "Stage 2 — Fielding & Running  •  " + VersionLabel, _mid);
                 if (GUI.Button(new Rect(w * 0.5f - 190f * u, h * 0.26f, 380f * u, 62f * u),
                                "START PRACTICE", _btn))
                     StartSession();
@@ -1369,6 +1461,24 @@ namespace FreshCricket.Game
                 "  •  Streak " + _streak + "/" + _bestStreak +
                 (_lastBall.Length > 0 ? "  •  Last: " + _lastBall : ""), _small);
             _mid.alignment = TextAnchor.MiddleCenter;
+
+            // Input diagnostics: version + what touch/swipe last registered.
+            DrawPanel(new Rect(14f * u, h - 108f * u, 760f * u, 28f * u));
+            _small.normal.textColor = new Color(0.65f, 0.95f, 1f);
+            _small.alignment = TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(14f * u, h - 106f * u, 760f * u, 26f * u),
+                VersionLabel + "  •  touches: " + _diagTouchCount +
+                "  •  last touch: " + _diagLastTouch +
+                "  •  last swipe: " + _diagLastSwipe + "  •  " + _state, _small);
+            _small.alignment = TextAnchor.MiddleLeft;
+            if (Time.time < _diagTouchDotUntil)
+            {
+                Color oldC = GUI.color;
+                GUI.color = new Color(1f, 0.85f, 0.2f, 0.9f);
+                GUI.DrawTexture(new Rect(_diagTouchGuiPos.x - 14f * u, _diagTouchGuiPos.y - 14f * u,
+                                         28f * u, 28f * u), Texture2D.whiteTexture);
+                GUI.color = oldC;
+            }
 
             if (_readout.Length > 0)
             {

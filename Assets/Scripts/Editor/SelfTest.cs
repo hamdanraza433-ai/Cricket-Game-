@@ -266,6 +266,60 @@ namespace FreshCricket.Editor
                       "tiny movement is not a swipe");
             }
 
+            {
+                // --- v0.2.1: phone swipe still dead — regression tests ---
+                // Fast swipe: Began -> Ended, NO Moved in between.
+                var sw = new SwipeInput();
+                SwipeInput.SwipeEvent ev;
+                sw.PointerDown(11, new Vector2(1500f, 200f), 40.00f);
+                bool fastFired = sw.PointerMove(11, new Vector2(1500f, 420f), 40.05f, H, out ev);
+                sw.PointerUp(11);
+                Check(fastFired && ev.Direction == ShotDirection.Straight,
+                      "fast Began->Ended swipe (no Moved) fires");
+                // Same-frame swipe: down and final position in one frame.
+                sw.PointerDown(12, new Vector2(960f, 300f), 41.00f);
+                Check(sw.PointerMove(12, new Vector2(960f, 480f), 41.00f, H, out ev),
+                      "same-frame swipe fires");
+                sw.PointerUp(12);
+                // Swipe starting in the OLD exclusion zones (bottom strip /
+                // right-bottom thumb area) must fire now.
+                sw.PointerDown(13, new Vector2(1700f, 60f), 42.00f); // bottom-right
+                Check(sw.PointerMove(13, new Vector2(1700f, 320f), 42.08f, H, out ev),
+                      "swipe from bottom-right thumb area fires");
+                sw.PointerUp(13);
+                sw.PointerDown(14, new Vector2(960f, 40f), 43.00f); // bottom strip
+                Check(sw.PointerMove(14, new Vector2(960f, 300f), 43.08f, H, out ev),
+                      "swipe from bottom strip fires");
+                sw.PointerUp(14);
+                // Only exact button rects exclude (GUI space, y down).
+                var btnRects = new System.Collections.Generic.List<Rect>
+                {
+                    new Rect(1600f, 950f, 250f, 87f), // e.g. BACK FOOT button
+                };
+                Check(SwipeInput.IsInsideAny(new Vector2(1700f, 990f), btnRects),
+                      "point on button rect excluded");
+                Check(!SwipeInput.IsInsideAny(new Vector2(1700f, 900f), btnRects),
+                      "point just above button NOT excluded");
+                Check(!SwipeInput.IsInsideAny(new Vector2(960f, 540f), btnRects),
+                      "screen centre NOT excluded");
+                // Track recovery: Began never observed, first sighting is Moved
+                // with delta — EnsureTrack reconstructs start, swipe fires.
+                var sw2 = new SwipeInput();
+                sw2.EnsureTrack(21, new Vector2(960f, 380f), new Vector2(0f, 80f), 44.00f);
+                Check(sw2.HasTrack(21), "recovered track exists");
+                Check(sw2.PointerMove(21, new Vector2(960f, 460f), 44.03f, H, out ev)
+                      && ev.Direction == ShotDirection.Straight,
+                      "recovered-track swipe fires");
+                // Dedupe gate: parallel paths, one physical swipe = one fire.
+                var gate = new SwipeGate();
+                Check(gate.TryFire(50.00f), "gate: first path fires");
+                Check(!gate.TryFire(50.05f), "gate: parallel path deduped");
+                Check(!gate.TryFire(50.20f), "gate: still inside window deduped");
+                Check(gate.TryFire(50.35f), "gate: next real swipe fires");
+                Check(SwipeInput.ThresholdPixels(H) <= 30f,
+                      "threshold short-flick friendly (" + SwipeInput.ThresholdPixels(H) + "px)");
+            }
+
             // --- Stage 2: field presets ---
             foreach (FieldPreset preset in Enum.GetValues(typeof(FieldPreset)))
             {

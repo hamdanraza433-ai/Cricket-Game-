@@ -8,7 +8,7 @@ namespace FreshCricket.Editor
 {
     /// <summary>
     /// Generates everything binary (scene, icon) at build time so the GitHub repo
-    /// stays text-only and builds from a clean checkout. Stage 2: debug-signed APK,
+    /// stays text-only and builds from a clean checkout. Stage 2 v0.2.1: debug-signed APK,
     /// ARM64 + IL2CPP, landscape locked.
     /// </summary>
     public static class BuildScript
@@ -29,9 +29,9 @@ namespace FreshCricket.Editor
 
             PlayerSettings.companyName = "Fresh Cricket Studio";
             PlayerSettings.productName = "Fresh Test Cricket";
-            PlayerSettings.bundleVersion = "0.2.0";
+            PlayerSettings.bundleVersion = "0.2.1";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.freshtestcricket.game");
-            PlayerSettings.Android.bundleVersionCode = 2;
+            PlayerSettings.Android.bundleVersionCode = 3;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -127,7 +127,7 @@ namespace FreshCricket.Editor
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
-                locationPathName = "Builds/FreshTestCricket-Stage2-v0.2.0.apk",
+                locationPathName = "Builds/FreshTestCricket-Stage2-v0.2.1.apk",
                 target = BuildTarget.Android,
                 options = BuildOptions.None,
             });
